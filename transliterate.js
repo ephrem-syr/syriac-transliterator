@@ -343,7 +343,68 @@
     return postProcess(transliterateTokens(tokenise(text)));
   }
 
-  const api = { transliterate, tokenise, transliterateTokens, postProcess };
+  // ── LATIN → SYRIAC (reverse) ────────────────────────────────────────────────
+  // Produces pointed Western Syriac that transliterates back to the same Latin
+  // (see test/roundtrip.js). The Latin spelling does not record everything the
+  // Syriac spelling does (silent letters, e.g. the Alaph in ܡܠܰܟ݂ܐ, or which
+  // vowel sign variant was used), so the result is a phonetic spelling. The
+  // conventions follow the forward rules above:
+  //   word-initial vowel → Alaph carrier          a → ܐܰ
+  //   i / u              → Hbasa + Yodh / Esasa + Waw (matres lectionis)
+  //   word-final o       → Zqapha + silent Alaph   šlomo → ܫܠܳܡܳܐ
+  //   v ġ ḏ ḵ            → letter + rukkakha (U+0308)
+  const L2S_CONS = {
+    b: 'ܒ', v: 'ܒ̈', g: 'ܓ', 'ġ': 'ܓ̈',
+    d: 'ܕ', 'ḏ': 'ܕ̈', h: 'ܗ', w: 'ܘ', z: 'ܙ',
+    'ḥ': 'ܚ', 'ṭ': 'ܛ', y: 'ܝ',
+    k: 'ܟ', 'ḵ': 'ܟ̈', l: 'ܠ', m: 'ܡ', n: 'ܢ',
+    s: 'ܣ', "'": 'ܥ', 'ʿ': 'ܥ', '’': 'ܥ',
+    f: 'ܦ', p: 'ܦ', 'ṣ': 'ܨ', q: 'ܩ', r: 'ܪ',
+    'š': 'ܫ', t: 'ܬ', th: 'ܬ',
+  };
+  const L2S_VOWEL = { a: 'ܰ', o: 'ܳ', e: 'ܶ', i: 'ܺ', u: 'ܽ' };
+  const L2S_MATER = { i: YODH, u: WAW };
+  const LATIN_WORD = /[a-zġḏḥṭḵṣš'ʿ’]+/g;
+
+  function latinWordToSyriac(word) {
+    // Split into units: {c: consonant} or {v: vowel}
+    const units = [];
+    for (let i = 0; i < word.length; i++) {
+      const ch = word[i];
+      if (ch === 't' && word[i + 1] === 'h') { units.push({ c: 'th' }); i++; continue; }
+      if (ch in L2S_VOWEL) units.push({ v: ch });
+      else if (ch in L2S_CONS) units.push({ c: ch });
+      else units.push({ raw: ch });
+    }
+    // Apostrophe(s) with no letters around them are just punctuation.
+    if (units.every((u) => u.c && L2S_CONS[u.c] === AIN && u.c !== 'th')) return word;
+
+    let out = '';
+    const vowelSign = (v, isLast) =>
+      L2S_VOWEL[v] + (L2S_MATER[v] || '') + (v === 'o' && isLast ? ALAPH : '');
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      const next = units[i + 1];
+      if (u.raw) { out += u.raw; continue; }
+      if (u.c) {
+        // "wu": a Waw carrying Esasa reads as plain "u", so write consonantal
+        // Waw first, then Waw + Esasa for the vowel.
+        if (u.c === 'w' && next && next.v === 'u') { out += WAW + WAW + ESASA; i++; continue; }
+        out += L2S_CONS[u.c];
+        if (next && next.v) { out += vowelSign(next.v, i + 1 === units.length - 1); i++; }
+        continue;
+      }
+      // Vowel without a consonant before it → carried by Alaph
+      out += ALAPH + vowelSign(u.v, i === units.length - 1);
+    }
+    return out;
+  }
+
+  function latinToSyriac(text) {
+    return text.normalize('NFC').toLowerCase().replace(LATIN_WORD, latinWordToSyriac);
+  }
+
+  const api = { transliterate, latinToSyriac, tokenise, transliterateTokens, postProcess };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SyriacTransliterate = api;
 })(typeof window !== 'undefined' ? window : globalThis);
