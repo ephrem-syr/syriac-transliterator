@@ -47,7 +47,7 @@ ALL_DIACRITICS = set(VOWEL_MAP.keys()) | SILENT_MARKS | {
 # ── CONSONANT MAPS ────────────────────────────────────────────────────────────
 CONSONANT_HARD = {
     '\u0710': '',    # Alaph — vowel carrier
-    '\u0712': 'b',   '\u0713': 'g',   '\u0714': 'g',
+    '\u0712': 'b',   '\u0713': 'g',   '\u0714': '\u0121',  # Gamal Garshuni ܔ = ġ
     '\u0715': 'd',   '\u0716': 'd',
     '\u0717': 'h',   '\u0718': 'w',   '\u0719': 'z',
     '\u071A': '\u1e25',  '\u071B': '\u1e6d',  '\u071C': '\u1e6d',
