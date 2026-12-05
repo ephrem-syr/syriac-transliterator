@@ -7,7 +7,7 @@
 <meta name="description" content="Transliterate pointed Syriac text into Latin letters and back (Western reading tradition). Paste text or drop a .txt file.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Syriac:wght@400;600&family=Noto+Serif:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Syriac:wght@400;600&family=Noto+Sans+Syriac+Western&family=Noto+Serif:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #f7f4ee;
@@ -57,7 +57,9 @@
     margin: 0 0 6px;
     letter-spacing: -.01em;
   }
-  h1 .syr { font-family: "Noto Sans Syriac", "Serto Jerusalem", "Estrangelo Edessa", serif; color: var(--accent); margin-left: .35em; font-weight: 400; }
+  :root { --syr-font: "Noto Sans Syriac", "Estrangelo Edessa", serif; }
+  body.serto { --syr-font: "Noto Sans Syriac Western", "Serto Jerusalem", serif; }
+  h1 .syr { font-family: var(--syr-font); color: var(--accent); margin-left: .35em; font-weight: 400; }
   .lede { margin: 0; color: var(--muted); max-width: 66ch; }
 
   .toolbar { padding-bottom: 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -163,7 +165,7 @@
   textarea:focus { outline: none; }
   .syr-text {
     direction: rtl;
-    font-family: "Noto Sans Syriac", "Serto Jerusalem", "Estrangelo Edessa", "East Syriac Adiabene", serif;
+    font-family: var(--syr-font);
     font-size: 24px;
     line-height: 1.9;
   }
@@ -232,6 +234,10 @@
       <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></svg>
       Swap
     </button>
+    <div class="seg" role="group" aria-label="Syriac script">
+      <button type="button" id="font-estrangela" aria-pressed="true" title="Show Syriac in Estrangela">Estrangela</button>
+      <button type="button" id="font-serto" aria-pressed="false" title="Show Syriac in Serto (West Syriac)">Serto</button>
+    </div>
   </div>
 
   <main>
@@ -437,6 +443,19 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
+
+  // Display script for Syriac text: same characters, different font
+  function setScript(serto) {
+    document.body.classList.toggle('serto', serto);
+    $('font-estrangela').setAttribute('aria-pressed', !serto);
+    $('font-serto').setAttribute('aria-pressed', serto);
+    try { localStorage.setItem('syr-script', serto ? 'serto' : 'estrangela'); } catch {}
+  }
+  $('font-estrangela').addEventListener('click', () => setScript(false));
+  $('font-serto').addEventListener('click', () => setScript(true));
+  let serto = false;
+  try { serto = localStorage.getItem('syr-script') === 'serto'; } catch {}
+  setScript(serto);
 
   try { const saved = localStorage.getItem('syr-dir'); if (saved in MODES) mode = saved; } catch {}
   applyMode();
