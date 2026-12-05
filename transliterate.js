@@ -353,11 +353,12 @@
   //   word-initial vowel → Alaph carrier          a → ܐܰ
   //   i / u              → Hbasa + Yodh / Esasa + Waw (matres lectionis)
   //   word-final o       → Zqapha + silent Alaph   šlomo → ܫܠܳܡܳܐ
-  //   v ḏ                → letter + rukkakha (U+0308)
+  //   ḏ                  → letter + rukkakha (U+0308)
+  //   v                  → ܒ݂ (Beth + Syriac rukkakha U+0742)
   //   ġ                  → ܔ (Gamal Garshuni)
   //   ḵ                  → ܟ݂ (Kaph + Syriac rukkakha U+0742)
   const L2S_CONS = {
-    b: 'ܒ', v: 'ܒ̈', g: 'ܓ', 'ġ': 'ܔ',
+    b: 'ܒ', v: 'ܒ݂', g: 'ܓ', 'ġ': 'ܔ',
     d: 'ܕ', 'ḏ': 'ܕ̈', h: 'ܗ', w: 'ܘ', z: 'ܙ',
     'ḥ': 'ܚ', 'ṭ': 'ܛ', y: 'ܝ',
     k: 'ܟ', 'ḵ': 'ܟ݂', l: 'ܠ', m: 'ܡ', n: 'ܢ',
