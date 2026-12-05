@@ -13,6 +13,7 @@ import sys, os, re
 # ── DIACRITIC CONSTANTS ───────────────────────────────────────────────────────
 SILENT_MARKS  = {'\u0304', '\u0305', '\u0331'}  # U+0331 = Linea Occultans
 RUKKAKHA      = '\u0308'   # soft-consonant / Syame (plural dots) — same codepoint
+SYRIAC_RUKKAKHA = '\u0742' # Syriac rukkakha (e.g. ܟ݂) — read the same as RUKKAKHA
 QUSHAYA       = '\u0307'
 DOT_BELOW     = '\u0323'
 TATWEEL       = '\u0640'
@@ -108,7 +109,8 @@ def tokenise(text):
         if is_syriac_base(ch):
             base = ch; i += 1; diacs = []
             while i < len(text) and (is_syriac_diacritic(text[i]) or text[i] == TATWEEL):
-                if text[i] != TATWEEL: diacs.append(text[i])
+                if text[i] != TATWEEL:
+                    diacs.append(RUKKAKHA if text[i] == SYRIAC_RUKKAKHA else text[i])
                 i += 1
             tokens.append(('syriac', base, diacs))
         elif is_syriac_diacritic(ch) or ch == TATWEEL:

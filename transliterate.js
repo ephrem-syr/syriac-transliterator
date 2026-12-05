@@ -13,6 +13,7 @@
   // ── DIACRITIC CONSTANTS ─────────────────────────────────────────────────────
   const SILENT_MARKS = new Set(['̄', '̅', '̱']); // U+0331 = Linea Occultans
   const RUKKAKHA = '̈'; // soft-consonant / Syame (plural dots) — same codepoint
+  const SYRIAC_RUKKAKHA = '݂'; // ܟ݂ — read the same as RUKKAKHA
   const QUSHAYA = '̇';
   const DOT_BELOW = '̣';
   const TATWEEL = 'ـ';
@@ -119,7 +120,7 @@
       if (isSyriacBase(ch)) {
         const base = ch; i++; const diacs = [];
         while (i < chars.length && (isSyriacDiacritic(chars[i]) || chars[i] === TATWEEL)) {
-          if (chars[i] !== TATWEEL) diacs.push(chars[i]);
+          if (chars[i] !== TATWEEL) diacs.push(chars[i] === SYRIAC_RUKKAKHA ? RUKKAKHA : chars[i]);
           i++;
         }
         tokens.push({ type: 'syriac', base, diacs });
@@ -352,12 +353,13 @@
   //   word-initial vowel → Alaph carrier          a → ܐܰ
   //   i / u              → Hbasa + Yodh / Esasa + Waw (matres lectionis)
   //   word-final o       → Zqapha + silent Alaph   šlomo → ܫܠܳܡܳܐ
-  //   v ġ ḏ ḵ            → letter + rukkakha (U+0308)
+  //   v ġ ḏ              → letter + rukkakha (U+0308)
+  //   ḵ                  → ܟ݂ (Kaph + Syriac rukkakha U+0742)
   const L2S_CONS = {
     b: 'ܒ', v: 'ܒ̈', g: 'ܓ', 'ġ': 'ܓ̈',
     d: 'ܕ', 'ḏ': 'ܕ̈', h: 'ܗ', w: 'ܘ', z: 'ܙ',
     'ḥ': 'ܚ', 'ṭ': 'ܛ', y: 'ܝ',
-    k: 'ܟ', 'ḵ': 'ܟ̈', l: 'ܠ', m: 'ܡ', n: 'ܢ',
+    k: 'ܟ', 'ḵ': 'ܟ݂', l: 'ܠ', m: 'ܡ', n: 'ܢ',
     s: 'ܣ', "'": 'ܥ', 'ʿ': 'ܥ', '’': 'ܥ',
     f: 'ܦ', p: 'ܦ', 'ṣ': 'ܨ', q: 'ܩ', r: 'ܪ',
     'š': 'ܫ', t: 'ܬ', th: 'ܬ',
