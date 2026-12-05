@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Syriac Transliterator</title>
+<meta name="description" content="Transliterate pointed Syriac text into Latin letters (Western reading tradition). Paste text or drop a .txt file.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Syriac:wght@400;600&family=Noto+Serif:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f7f4ee;
+    --surface: #fffdf9;
+    --text: #1f1b16;
+    --muted: #6b6358;
+    --border: #ddd4c5;
+    --accent: #7a2e1f;
+    --accent-contrast: #fff;
+    --focus: #b5542f;
+    --drop: rgba(122, 46, 31, .08);
+    --radius: 12px;
+    --shadow: 0 1px 2px rgba(40, 30, 20, .06), 0 4px 16px rgba(40, 30, 20, .05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17140f;
+      --surface: #211d17;
+      --text: #ece5d8;
+      --muted: #a69b8a;
+      --border: #3a332a;
+      --accent: #e0896a;
+      --accent-contrast: #1b130e;
+      --focus: #f0a283;
+      --drop: rgba(224, 137, 106, .12);
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header, main, footer { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+  header { padding-top: 40px; padding-bottom: 24px; }
+  h1 {
+    font-family: "Noto Serif", Georgia, serif;
+    font-weight: 600;
+    font-size: clamp(26px, 4vw, 34px);
+    margin: 0 0 6px;
+    letter-spacing: -.01em;
+  }
+  h1 .syr { font-family: "Noto Sans Syriac", "Serto Jerusalem", "Estrangelo Edessa", serif; color: var(--accent); margin-left: .35em; font-weight: 400; }
+  .lede { margin: 0; color: var(--muted); max-width: 62ch; }
+
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    padding-bottom: 32px;
+  }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    min-height: 420px;
+    min-width: 0;
+    position: relative;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 12px 14px 12px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  .panel-title { font-weight: 600; font-size: 14px; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  button, .btn {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    padding: 6px 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background .15s, border-color .15s, opacity .15s;
+  }
+  button:hover:not(:disabled), .btn:hover { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+  button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+  button:focus-visible, .btn:focus-within, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .btn input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  svg.i { width: 15px; height: 15px; flex: none; }
+
+  textarea {
+    flex: 1;
+    width: 100%;
+    border: 0;
+    resize: none;
+    background: transparent;
+    color: var(--text);
+    padding: 18px 20px;
+    border-radius: 0 0 var(--radius) var(--radius);
+    min-height: 340px;
+  }
+  textarea:focus { outline: none; }
+  #input {
+    direction: rtl;
+    font-family: "Noto Sans Syriac", "Serto Jerusalem", "Estrangelo Edessa", "East Syriac Adiabene", serif;
+    font-size: 24px;
+    line-height: 1.9;
+  }
+  #output {
+    font-family: "Noto Serif", "Gentium Plus", Georgia, serif;
+    font-size: 18px;
+    line-height: 1.75;
+  }
+  textarea::placeholder { color: var(--muted); opacity: .8; }
+  #input::placeholder { direction: ltr; text-align: left; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.5; }
+
+  .drop-hint {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed var(--accent);
+    border-radius: var(--radius);
+    background: var(--drop);
+    color: var(--accent);
+    font-weight: 600;
+    pointer-events: none;
+    backdrop-filter: blur(1px);
+  }
+  body.dragging .drop-hint { display: flex; }
+
+  .status {
+    font-size: 12.5px;
+    color: var(--muted);
+    padding: 8px 18px;
+    border-top: 1px solid var(--border);
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .status.error { color: #b3261e; }
+  @media (prefers-color-scheme: dark) { .status.error { color: #f2b8b5; } }
+
+  footer { padding-bottom: 32px; color: var(--muted); font-size: 13px; }
+  footer p { margin: 0; }
+
+  @media (max-width: 520px) {
+    header, main, footer { padding-left: 16px; padding-right: 16px; }
+    header { padding-top: 28px; }
+    .panel { min-height: 320px; }
+    textarea { min-height: 240px; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Syriac Transliterator <span class="syr" aria-hidden="true">ܣܘܪܝܝܐ</span></h1>
+    <p class="lede">Paste pointed Syriac text or drop a <code>.txt</code> file to get a Latin transliteration (Western reading tradition). Everything runs in your browser; your text is never uploaded.</p>
+  </header>
+
+  <main>
+    <section class="panel" aria-labelledby="in-title">
+      <div class="panel-head">
+        <span class="panel-title" id="in-title">Syriac</span>
+        <div class="actions">
+          <label class="btn" title="Open a .txt file">
+            <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg>
+            Open .txt
+            <input type="file" id="file" accept=".txt,text/plain">
+          </label>
+          <button type="button" id="clear" disabled>Clear</button>
+        </div>
+      </div>
+      <textarea id="input" spellcheck="false" autocomplete="off" lang="syc"
+        aria-label="Syriac input text"
+        placeholder="Paste Syriac text here, or drop a .txt file anywhere on the page…"></textarea>
+      <div class="status" id="in-status" aria-live="polite"></div>
+      <div class="drop-hint">Drop .txt file to transliterate</div>
+    </section>
+
+    <section class="panel" aria-labelledby="out-title">
+      <div class="panel-head">
+        <span class="panel-title" id="out-title">Latin</span>
+        <div class="actions">
+          <button type="button" id="copy" disabled>
+            <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+            <span>Copy</span>
+          </button>
+          <button type="button" class="primary" id="download" disabled>
+            <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            Download .txt
+          </button>
+        </div>
+      </div>
+      <textarea id="output" readonly spellcheck="false" lang="syc-Latn"
+        aria-label="Latin transliteration"
+        placeholder="The transliteration appears here as you type."></textarea>
+      <div class="status" id="out-status" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Pointed text gives the best results: vowel marks, rukkakha/qushshaya dots and the linea occultans are all taken into account.</p>
+  </footer>
+
+<script src="transliterate.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const input = $('input'), output = $('output');
+  const fileInput = $('file'), clearBtn = $('clear'), copyBtn = $('copy'), dlBtn = $('download');
+  const inStatus = $('in-status'), outStatus = $('out-status');
+  let sourceName = null;   // name of the loaded file, for the download name
+  let raf = 0;
+
+  function setStatus(el, msg, isError) {
+    el.textContent = msg || '';
+    el.classList.toggle('error', !!isError);
+  }
+
+  function hasSyriac(s) { return /[܀-ݏ]/.test(s); }
+
+  function run() {
+    raf = 0;
+    const text = input.value;
+    const out = text ? SyriacTransliterate.transliterate(text) : '';
+    output.value = out;
+    const empty = !text.trim();
+    clearBtn.disabled = empty;
+    copyBtn.disabled = dlBtn.disabled = !out;
+    if (empty) setStatus(outStatus, '');
+    else if (!hasSyriac(text)) setStatus(outStatus, 'No Syriac characters found in the input.', true);
+    else {
+      const words = out.split(/\s+/).filter(Boolean).length;
+      setStatus(outStatus, `${words.toLocaleString()} word${words === 1 ? '' : 's'}`);
+    }
+  }
+  function schedule() { if (!raf) raf = requestAnimationFrame(run); }
+
+  input.addEventListener('input', () => {
+    if (sourceName) { sourceName = null; setStatus(inStatus, ''); }
+    schedule();
+  });
+
+  function loadFile(file) {
+    if (!file) return;
+    const looksText = /\.txt$/i.test(file.name) || file.type.startsWith('text/');
+    if (!looksText) { setStatus(inStatus, `“${file.name}” is not a .txt file.`, true); return; }
+    if (file.size > 20 * 1024 * 1024) { setStatus(inStatus, 'That file is larger than 20 MB.', true); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      input.value = String(reader.result).replace(/^﻿/, '');
+      sourceName = file.name;
+      setStatus(inStatus, `Loaded ${file.name}`);
+      run();
+    };
+    reader.onerror = () => setStatus(inStatus, `Could not read ${file.name}.`, true);
+    reader.readAsText(file, 'utf-8');
+  }
+
+  fileInput.addEventListener('change', () => { loadFile(fileInput.files[0]); fileInput.value = ''; });
+
+  // Drag & drop anywhere on the page
+  let dragDepth = 0;
+  const isFileDrag = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+  window.addEventListener('dragenter', (e) => { if (!isFileDrag(e)) return; e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+  window.addEventListener('dragover', (e) => { if (!isFileDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  window.addEventListener('dragleave', (e) => { if (!isFileDrag(e)) return; if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+  window.addEventListener('drop', (e) => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth = 0; document.body.classList.remove('dragging');
+    loadFile(e.dataTransfer.files[0]);
+  });
+
+  clearBtn.addEventListener('click', () => {
+    input.value = ''; sourceName = null; setStatus(inStatus, ''); run(); input.focus();
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    const label = copyBtn.querySelector('span');
+    try {
+      await navigator.clipboard.writeText(output.value);
+      label.textContent = 'Copied';
+    } catch {
+      output.select(); document.execCommand('copy'); label.textContent = 'Copied';
+    }
+    setTimeout(() => { label.textContent = 'Copy'; }, 1500);
+  });
+
+  dlBtn.addEventListener('click', () => {
+    const base = sourceName ? sourceName.replace(/\.txt$/i, '') : 'syriac';
+    const blob = new Blob([output.value + '\n'], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${base}_latin.txt`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  run();
+})();
+</script>
+</body>
+</html>
