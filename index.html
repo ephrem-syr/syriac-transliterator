@@ -6,7 +6,7 @@
 <title>Syriac Transliterator</title>
 <meta name="description" content="Transliterate pointed Syriac text into Latin letters and back (Western reading tradition). Paste text or drop a .txt file.">
 <link rel="preload" href="fonts/estrangela.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/serto.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/SertoJerusalem.otf" as="font" type="font/otf" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -59,9 +59,10 @@
     margin: 0 0 6px;
     letter-spacing: -.01em;
   }
-  /* Self-hosted Syriac fonts (Noto Sans Syriac / Noto Sans Syriac Western, SIL OFL), Syriac subset only */
+  /* Self-hosted Syriac fonts: Noto Sans Syriac (SIL OFL, Syriac subset) and Serto Jerusalem
+     (Meltho fonts, © 2001 Beth Mardutho: The Syriac Institute, free distribution, unmodified) */
   @font-face { font-family: "Syr Estrangela"; src: url(fonts/estrangela.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
-  @font-face { font-family: "Syr Serto"; src: url(fonts/serto.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: "Syr Serto"; src: url(fonts/SertoJerusalem.otf) format("opentype"); font-weight: 400; font-display: swap; }
   :root { --syr-font: "Syr Estrangela", "Estrangelo Edessa", serif; }
   body.serto { --syr-font: "Syr Serto", "Serto Jerusalem", serif; }
   h1 .syr { font-family: var(--syr-font); color: var(--accent); margin-left: .35em; font-weight: 400; }
@@ -181,6 +182,7 @@
     line-height: 1.75;
   }
   textarea::placeholder { color: var(--muted); opacity: .8; }
+  body.serto .syr-text { font-size: 30px; }  /* Serto Jerusalem draws smaller than Noto */
   .syr-text::placeholder { direction: ltr; text-align: left; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.5; }
 
   .drop-hint {
