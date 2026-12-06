@@ -262,7 +262,6 @@
           // Find the true preceding Syriac token, skipping non-boundary 'other'
           // tokens and bare Yodh / bare Waw that are silent matres lectionis.
           let truePrev = null;
-          let wordStart = true; // no Syriac letter before it in this word
           for (let j = idx - 1; j >= 0; j--) {
             const tj = tokens[j];
             if (tj.type === 'other') {
@@ -270,7 +269,6 @@
               continue;
             }
             if (tj.type === 'syriac') {
-              wordStart = false;
               const real2 = without(new Set(tj.diacs), [QUSHAYA, DOT_BELOW, RUKKAKHA]);
               if (tj.base === YODH && real2.size === 0) continue;
               if (tj.base === WAW && real2.size === 0) continue;
@@ -281,8 +279,9 @@
           const nxt = tokens[idx + 1];
           const yodhVowel = !!nxt && nxt.type === 'syriac' && nxt.base === YODH &&
             without(new Set(nxt.diacs), [QUSHAYA, DOT_BELOW, RUKKAKHA]).size === 0;
-          // word-initial unpointed Alaph: ܐܠܗܐ → alha (but ܐܝܬ → ith: Yodh gives the vowel)
-          if (wordStart) { if (!yodhVowel) result.push(cap('a')); }
+          // word-initial unpointed Alaph, also after a bare Waw prefix:
+          // ܐܠܗܐ → alha, ܘܐܠܗܐ → walha (but ܐܝܬ → ith: Yodh gives the vowel)
+          if (truePrev === null) { if (!yodhVowel) result.push(cap('a')); }
           else if (truePrev !== null && !getVowelMark(truePrev.diacs)) result.push(cap('a'));
           // else: prev has a vowel → Alaph is silent
         } else {

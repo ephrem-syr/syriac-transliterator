@@ -262,14 +262,12 @@ def transliterate_tokens(tokens):
                 #  - non-boundary 'other' tokens
                 #  - bare Yodh or bare Waw that are silent matres lectionis
                 true_prev = None
-                word_start = True   # no Syriac letter before it in this word
                 for j in range(idx - 1, -1, -1):
                     tj = tokens[j]
                     if tj[0] == 'other':
                         if is_word_boundary(tj[1]): break
                         continue
                     if tj[0] == 'syriac':
-                        word_start = False
                         b2, d2 = tj[1], tj[2]
                         real2 = set(d2) - {QUSHAYA, DOT_BELOW, RUKKAKHA}
                         if b2 == YODH and not real2:
@@ -281,8 +279,9 @@ def transliterate_tokens(tokens):
                 nxt = tokens[idx + 1] if idx + 1 < len(tokens) else None
                 yodh_vowel = (nxt is not None and nxt[0] == 'syriac' and nxt[1] == YODH
                               and not (set(nxt[2]) - {QUSHAYA, DOT_BELOW, RUKKAKHA}))
-                if word_start:
-                    # word-initial unpointed Alaph: ܐܠܗܐ → alha (but ܐܝܬ → ith: Yodh gives the vowel)
+                if true_prev is None:
+                    # word-initial unpointed Alaph, also after a bare Waw prefix:
+                    # ܐܠܗܐ → alha, ܘܐܠܗܐ → walha (but ܐܝܬ → ith: Yodh gives the vowel)
                     if not yodh_vowel:
                         result.append(cap('a'))
                 elif true_prev is not None and not get_vowel_mark(true_prev[2]):
