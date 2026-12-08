@@ -8,8 +8,10 @@
  *     mater), not after consonantal y/w: ܒܰܝܬܳܐ bayto, ܡܰܘܬܳܐ mawto,
  *     ܒܶܝܬ݂ beth. After a silent Nun (assimilated, ܡܕܝܢ݇ܬܳܐ, ܐܰܢ̱ܬ) Taw is hard.
  *  2. ܦ with qushaya → p (ܦ݁ܰܘܠܳܘܣ Pawlos); otherwise f as before.
- *  3. Seyame: U+0308 on a single letter of a plural-looking word is read as
- *     plural dots, not rukkakha (ܡܰܠܟ̈ܶܐ malke).
+ *  3. Seyame: two dots above (U+0308) are always the plural dots, never
+ *     rukkakha; only a dot below (U+0742, U+0323) is rukkakha. A ܓ ܕ ܟ ܦ ܬ under
+ *     seyame is soft after a vowel; ܒ is not (Western usage). An unvowelled
+ *     final ܐ in a seyame word reads -e (ܟܬ̈ܳܒ̈ܐ ktobe, ܡܰܠܟ̈ܶܐ malke).
  *  4. Syriac qushshaya U+0741 = qushaya, dot below U+0323 = rukkakha,
  *     U+0747 / U+0748 (talqana) = silent letter.
  *  5. Capital after ܂ ܀ and at a sentence-initial ܥ; Syriac punctuation is a
@@ -28,7 +30,7 @@
   const SYRIAC_RUKKAKHA = '݂'; // ܟ݂ — read the same as RUKKAKHA
   const QUSHAYA = '̇';
   const SYRIAC_QUSHSHAYA = '݁'; // U+0741 — read the same as QUSHAYA
-  const SEYAME = 'seyame'; // internal marker: U+0308 judged to be plural dots
+  const SEYAME = 'seyame'; // internal marker: U+0308 is always the plural dots in v2
   const DOT_BELOW = '̣';
   const TATWEEL = 'ـ';
 
@@ -94,9 +96,9 @@
   const RESH = 'ܪ';
   const MIM = 'ܡ';
   const PE = 'ܦ';
-  const BEGADKEPAT = new Set(['ܒ', 'ܓ', 'ܕ', 'ܟ', 'ܦ', 'ܬ']);
-  const E_VOWELS = new Set(['ܶ', 'ܷ', 'ܸ', 'ܹ']);
-  const I_VOWELS = new Set(['ܺ', 'ܻ', 'ܿ']);
+  // Letters softened by the after-a-vowel rule. Western Syriac usually keeps ܒ
+  // hard unless it is marked; an Eastern reading would add ܒ here.
+  const SOFT_AFTER_VOWEL = new Set(['ܓ', 'ܕ', 'ܟ', 'ܦ', 'ܬ']);
   const SYRIAC_PUNCT = ['܀', '܁', '܂', '܃', '܄', '܅', '܆', '܇', '܈', '܉', '܊', '܋', '܌', '܍'];
 
   const WORD_BOUNDARIES = new Set([' ', '\n', '\t', '\r', '.', ',', ':', ';', '!', '?', '(', ')', ']', '[', ...SYRIAC_PUNCT]);
@@ -142,17 +144,17 @@
         flushArabic();
       }
       if (isSyriacBase(ch)) {
-        const base = ch; i++; const diacs = []; let dots = 0; // dots: count of U+0308
+        const base = ch; i++; const diacs = [];
         while (i < chars.length && (isSyriacDiacritic(chars[i]) || chars[i] === TATWEEL)) {
           if (chars[i] !== TATWEEL) {
             const d = chars[i];
-            if (d === RUKKAKHA) dots++;
-            diacs.push(d === SYRIAC_RUKKAKHA || d === DOT_BELOW ? RUKKAKHA
+            // two dots above = seyame; only a dot below is rukkakha
+            diacs.push(d === RUKKAKHA ? SEYAME : d === SYRIAC_RUKKAKHA || d === DOT_BELOW ? RUKKAKHA
               : d === SYRIAC_QUSHSHAYA ? QUSHAYA : d);
           }
           i++;
         }
-        tokens.push({ type: 'syriac', base, diacs, dots });
+        tokens.push({ type: 'syriac', base, diacs });
       } else if (isSyriacDiacritic(ch) || ch === TATWEEL) {
         i++;
       } else {
@@ -167,41 +169,23 @@
   const bare = (t) => without(new Set(t.diacs), [QUSHAYA, DOT_BELOW, RUKKAKHA, SEYAME]).size === 0;
   const vm = (t) => (t ? getVowelMark(t.diacs) : null);
 
-  // Does this word end in a plural ending (the words that carry seyame)?
-  function looksPlural(w) {
-    const L = w.length, last = w[L - 1], p1 = w[L - 2], p2 = w[L - 3];
-    if (!p1) return false;
-    if (last.base === ALAPH && E_VOWELS.has(vm(p1))) return true;                       // -e   ܡܰܠܟ̈ܶܐ
-    if (last.base === ALAPH && bare(last) && !vm(p1)) return true;                      // -e unvocalised ܡܠܟ̈ܐ
-    if (last.base === YODH && bare(last) && PTHAHA_MARKS.has(vm(p1))) return true;      // -ay  ܒܢ̈ܰܝ
-    if (last.base === YODH && p1.base === HE && p2 && p2.base === WAW) return true;     // -awhy
-    if (last.base === NUN && p1.base === YODH && p2 &&
-      (E_VOWELS.has(vm(p2)) || I_VOWELS.has(vm(p2)))) return true;                     // -in / -en
-    if (last.base === ALAPH && p1.base === TAW && vm(p1) === ZQAPHA && p2 &&
-      vm(p2) === ZQAPHA) return true;                                                    // -otho
-    return false;
-  }
-
   // Word-level fixes before reading letter by letter: seyame and silent endings.
   function prepareWords(tokens) {
     let w = [];
     const flush = () => {
       if (w.length) {
-        // 3. seyame: exactly one letter with U+0308 in a plural-looking word
-        const dotted = w.filter((t) => t.dots > 0);
-        if (dotted.length === 1 && dotted[0].dots === 1 && looksPlural(w)) {
-          const t = dotted[0];
-          const k = t.diacs.indexOf(RUKKAKHA);
-          // only when that U+0308 is the letter's only rukkakha-like mark
-          if (k >= 0 && t.diacs.filter((d) => d === RUKKAKHA).length === 1) {
-            t.diacs[k] = SEYAME;
-            // the plural dots say nothing about softening: a begadkepat letter under them is soft after a vowel
-            const i = w.indexOf(t);
-            if (BEGADKEPAT.has(t.base) && i > 0 && vm(w[i - 1])) t.diacs.push(RUKKAKHA);
-            // unvocalised plural ending ܐ: read it -e, the same as when the zlama is written (ܟܬܒ̈ܐ = ܟܬܒ̈ܶܐ)
-            const p1 = w[w.length - 2];
-            if (w[w.length - 1].base === ALAPH && bare(w[w.length - 1]) && !vm(p1)) p1.diacs.push('\u0736');
-          }
+        // 3. seyame (plural dots) never softens a letter by itself. A begadkepat
+        // letter under it with no mark of its own is soft after a vowel.
+        const seyame = w.filter((t) => t.diacs.includes(SEYAME));
+        for (const t of seyame) {
+          const i = w.indexOf(t);
+          if (SOFT_AFTER_VOWEL.has(t.base) && i > 0 && vm(w[i - 1]) &&
+            !t.diacs.includes(RUKKAKHA) && !t.diacs.includes(QUSHAYA)) t.diacs.push(RUKKAKHA);
+        }
+        // unvowelled plural ending ܐ: read it -e, as if the zlama were written (ܟܬܒ̈ܐ = ܟܬܒ̈ܶܐ)
+        if (seyame.length && w.length >= 2) {
+          const p1 = w[w.length - 2];
+          if (w[w.length - 1].base === ALAPH && bare(w[w.length - 1]) && !vm(p1)) p1.diacs.push('\u0736');
         }
         const L = w.length;
         const silence = (t) => t.diacs.push('̱');

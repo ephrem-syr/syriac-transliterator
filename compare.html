@@ -24,9 +24,9 @@
     }
   }
   @font-face { font-family: "Syr Estrangela"; src: url(fonts/estrangela.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
-  @font-face { font-family: "Syr Serto"; src: url(fonts/SertoJerusalem.otf) format("opentype"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Syr Serto"; src: url(fonts/SertoMardin.otf) format("opentype"); font-weight: 400; font-display: swap; }
   :root { --syr-font: "Syr Estrangela", "Estrangelo Edessa", serif; }
-  body.serto { --syr-font: "Syr Serto", "Serto Jerusalem", serif; }
+  body.serto { --syr-font: "Syr Serto", "Serto Mardin", serif; }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
   body { background: var(--bg); color: var(--text); font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -54,7 +54,7 @@
     padding: 14px 18px; direction: rtl; font-family: var(--syr-font); font-size: 24px; line-height: 1.9;
   }
   body.serto textarea { font-size: 30px; }
-  /* Serto Jerusalem has a narrow space, so a final Lamadh leans over the next word: widen it */
+  /* the Serto fonts have a narrow space: widen it so a final Lamadh does not lean over the next word */
   body.serto textarea, body.serto td.syr, body.serto .rules .syr { word-spacing: .3em; }
   textarea:focus { outline: none; }
   textarea::placeholder { direction: ltr; text-align: left; font: 15px/1.5 Inter, system-ui, sans-serif; color: var(--muted); }
@@ -122,7 +122,7 @@
     <ol>
       <li><b>Taw</b>: its own dots decide first (qushaya → t, rukkakha → th). Without dots, th only right after a vowel sound, not after a consonantal y/w: <span class="syr">ܒܰܝܬܳܐ</span> bayto, <span class="syr">ܡܰܘܬܳܐ</span> mawto, but <span class="syr">ܒܶܝܬ݂</span> beth. After a silent Nun, t stays hard (<span class="syr">ܡܕ݂ܺܝܢ݇ܬܳܐ</span> mḏito).</li>
       <li><b>Pe</b> with qushaya is p (<span class="syr">ܦ݁ܰܘܠܳܘܣ</span> Pawlos). Without it, still f.</li>
-      <li><b>Seyame</b>: plural dots (U+0308) on ܒ ܓ ܕ ܟ ܦ ܬ in a plural word no longer soften the letter by themselves; it is soft only after a vowel, as with any unmarked letter (<span class="syr">ܡܰܠܟ̈ܶܐ</span> malke, <span class="syr">ܟܬܳܒ̈ܶܐ</span> ktove). Written vowels don't change this: <span class="syr">ܟܬܒ̈ܐ</span> and <span class="syr">ܟܬܒ̈ܶܐ</span> both read ktbe.</li>
+      <li><b>Seyame</b>: two dots above (U+0308) are always the plural dots and never soften a letter; only a dot below is rukkakha. A ܓ ܕ ܟ ܦ ܬ under the plural dots is soft after a vowel; ܒ stays hard (Western usage). An unvowelled final ܐ in such a word reads -e: <span class="syr">ܟܬ̈ܳܒ̈ܐ</span> ktobe, <span class="syr">ܟܬܒ̈ܐ</span> and <span class="syr">ܟܬܒ̈ܶܐ</span> both ktbe, <span class="syr">ܡܰܠܟ̈ܶܐ</span> malke.</li>
       <li><b>More marks understood</b>: Syriac qushshaya (U+0741), dot below as rukkakha (U+0323), and the silent-letter lines U+0747 / U+0748.</li>
       <li><b>Capitals and punctuation</b>: capital after <span class="syr">܂ ܀</span>; a word-initial ܥ counts as the first letter, so the letter after it stays lower case (<span class="syr">ܥܰܠ</span> 'al); a capital when the text starts with a silent ܐ; a space after Syriac punctuation; “kohno”, “'amo”, “mšamšono” capitalised only as whole words.</li>
       <li><b>Silent endings</b>: -awhy reads -aw (<span class="syr">ܐܺܝܬܰܘܗܝ</span> ithaw), <span class="syr">ܡܳܪܝ</span> reads Mor.</li>
