@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare rules — Syriac Transliterator</title>
+<meta name="robots" content="noindex">
+<link rel="preload" href="fonts/estrangela.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f7f4ee; --surface: #fffdf9; --text: #1f1b16; --muted: #6b6358; --border: #ddd4c5;
+    --accent: #7a2e1f; --accent-contrast: #fff; --focus: #b5542f; --seg-bg: #ece6da;
+    --old: rgba(179, 38, 30, .13); --new: rgba(46, 125, 50, .16);
+    --radius: 12px; --shadow: 0 1px 2px rgba(40,30,20,.06), 0 4px 16px rgba(40,30,20,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17140f; --surface: #211d17; --text: #ece5d8; --muted: #a69b8a; --border: #3a332a;
+      --accent: #e0896a; --accent-contrast: #1b130e; --focus: #f0a283; --seg-bg: #2a251e;
+      --old: rgba(242, 184, 181, .18); --new: rgba(129, 199, 132, .2); --shadow: none;
+    }
+  }
+  @font-face { font-family: "Syr Estrangela"; src: url(fonts/estrangela.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: "Syr Serto"; src: url(fonts/SertoJerusalem.otf) format("opentype"); font-weight: 400; font-display: swap; }
+  :root { --syr-font: "Syr Estrangela", "Estrangelo Edessa", serif; }
+  body.serto { --syr-font: "Syr Serto", "Serto Jerusalem", serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 36px 0 16px; }
+  h1 { font-family: "Noto Serif", Georgia, serif; font-weight: 600; font-size: clamp(24px, 3.5vw, 32px); margin: 0 0 6px; }
+  .lede { margin: 0; color: var(--muted); max-width: 80ch; }
+  a { color: var(--accent); }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding-bottom: 16px; }
+  button, .btn {
+    font: inherit; font-size: 13px; font-weight: 500; border-radius: 8px; border: 1px solid var(--border);
+    background: transparent; color: var(--text); padding: 6px 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .seg { display: inline-flex; background: var(--seg-bg); border: 1px solid var(--border); border-radius: 10px; padding: 3px; }
+  .seg button { border: 0; border-radius: 7px; padding: 6px 12px; color: var(--muted); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-contrast); }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+  .panel-title { font-weight: 600; font-size: 13px; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+  .tag { font-size: 12px; color: var(--muted); }
+  textarea {
+    width: 100%; min-height: 160px; border: 0; resize: vertical; background: transparent; color: var(--text);
+    padding: 14px 18px; direction: rtl; font-family: var(--syr-font); font-size: 24px; line-height: 1.9;
+  }
+  body.serto textarea { font-size: 30px; }
+  textarea:focus { outline: none; }
+  textarea::placeholder { direction: ltr; text-align: left; font: 15px/1.5 Inter, system-ui, sans-serif; color: var(--muted); }
+  .outs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+  @media (max-width: 820px) { .outs { grid-template-columns: 1fr; } }
+  .out { padding: 14px 18px; font-family: "Noto Serif", Georgia, serif; font-size: 18px; line-height: 1.8; white-space: pre-wrap; min-height: 120px; overflow-wrap: anywhere; }
+  mark { color: inherit; border-radius: 4px; padding: 0 2px; }
+  #v1 mark { background: var(--old); }
+  #v2 mark { background: var(--new); }
+  .summary { color: var(--muted); font-size: 13px; padding: 8px 16px; border-top: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 8px 16px; border-top: 1px solid var(--border); vertical-align: middle; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600; border-top: 0; }
+  td.syr { direction: rtl; text-align: right; font-family: var(--syr-font); font-size: 22px; white-space: nowrap; }
+  body.serto td.syr { font-size: 27px; }
+  td.lat { font-family: "Noto Serif", Georgia, serif; font-size: 17px; }
+  td.old { color: var(--muted); }
+  td.n { color: var(--muted); font-size: 13px; text-align: right; }
+  .rules { margin: 16px 0 40px; }
+  .rules ol { margin: 0; padding: 12px 18px 14px 38px; }
+  .rules li { margin: 4px 0; }
+  .rules .syr { font-family: var(--syr-font); font-size: 1.3em; }
+  .empty { padding: 14px 16px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Compare rules: current vs. new</h1>
+    <p class="lede">Paste Syriac text to see how the current rules (live on the <a href="./">main page</a>) and the proposed new rules read it. Words that come out differently are highlighted, and listed below the outputs.</p>
+  </header>
+
+  <div class="toolbar">
+    <button type="button" id="examples">Load test words</button>
+    <button type="button" id="clear">Clear</button>
+    <div class="seg" role="group" aria-label="Syriac script">
+      <button type="button" id="font-estrangela" aria-pressed="true">Estrangela</button>
+      <button type="button" id="font-serto" aria-pressed="false">Serto</button>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head"><span class="panel-title">Syriac</span></div>
+    <textarea id="input" spellcheck="false" lang="syc" aria-label="Syriac input" placeholder="Paste Syriac text here…"></textarea>
+  </section>
+
+  <div class="outs">
+    <section class="panel">
+      <div class="panel-head"><span class="panel-title">Current rules</span><span class="tag">live site</span></div>
+      <div class="out" id="v1" lang="syc-Latn" aria-live="polite"></div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><span class="panel-title">New rules</span><span class="tag">proposed</span></div>
+      <div class="out" id="v2" lang="syc-Latn" aria-live="polite"></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head"><span class="panel-title">Words that differ</span><span class="tag" id="diff-count"></span></div>
+    <div id="diffs"></div>
+  </section>
+
+  <section class="panel rules">
+    <div class="panel-head"><span class="panel-title">What the new rules change</span></div>
+    <ol>
+      <li><b>Taw</b>: its own dots decide first (qushaya → t, rukkakha → th). Without dots, th only right after a vowel sound, not after a consonantal y/w: <span class="syr">ܒܰܝܬܳܐ</span> bayto, <span class="syr">ܡܰܘܬܳܐ</span> mawto, but <span class="syr">ܒܶܝܬ݂</span> beth. After a silent Nun, t stays hard (<span class="syr">ܡܕ݂ܺܝܢ݇ܬܳܐ</span> mḏito).</li>
+      <li><b>Pe</b> with qushaya is p (<span class="syr">ܦ݁ܰܘܠܳܘܣ</span> Pawlos). Without it, still f.</li>
+      <li><b>Seyame</b>: plural dots (U+0308) on ܒ ܓ ܕ ܟ ܦ ܬ in a plural word no longer soften the letter (<span class="syr">ܡܰܠܟ̈ܶܐ</span> malke).</li>
+      <li><b>More marks understood</b>: Syriac qushshaya (U+0741), dot below as rukkakha (U+0323), and the silent-letter lines U+0747 / U+0748.</li>
+      <li><b>Capitals and punctuation</b>: capital after <span class="syr">܂ ܀</span>, at a sentence-initial ܥ, and when the text starts with a silent ܐ; a space after Syriac punctuation; “kohno”, “'amo”, “mšamšono” capitalised only as whole words.</li>
+      <li><b>Silent endings</b>: -awhy reads -aw (<span class="syr">ܐܺܝܬܰܘܗܝ</span> ithaw), <span class="syr">ܡܳܪܝ</span> reads Mor.</li>
+      <li><b>Dalath</b> after ܝ with qushaya stays hard d.</li>
+    </ol>
+  </section>
+</div>
+
+<script src="transliterate.js"></script>
+<script src="transliterate-v2.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const input = $('input'), v1Out = $('v1'), v2Out = $('v2'), diffs = $('diffs'), diffCount = $('diff-count');
+  const V1 = SyriacTransliterate.transliterate, V2 = SyriacTransliterateV2.transliterate;
+  const R = '̈';
+  const EXAMPLES = [
+    'ܒܰܝܬܳܐ ܡܰܘܬܳܐ ܒܶܝܬ݂ ܟܬ' + R + 'ܳܒ' + R + 'ܳܐ ܡܰܠܟܬ݂ܳܐ ܩܳܛܠܰܬ',
+    'ܦ݁ܰܘܠܳܘܣ ܦܰܘܠܳܘܣ ܡܰܠܟ' + R + 'ܶܐ ܥܰܒ݂ܕ' + R + 'ܶܐ ܡܰܠܟ' + R + 'ܳܬܳܐ',
+    'ܡܕ݂ܺܝܢ݇ܬܳܐ ܐܺܝܬܰܘܗܝ ܥܰܒ݂ܕ' + R + 'ܰܘܗܝ ܡܳܪܝ ܐܰܦܪܶܝܡ',
+    'ܐܰܒ݂ܳܐ܂ ܐܰܒ݂ܳܐ܀ܐܠܗܐ ܥܰܠ ܐܰܪܥܳܐ ܠܥܰܡܳܐ ܚܰܝܕ̇ܳܐ',
+  ].join('\n');
+
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  // Word-level diff (LCS) of two outputs; returns [htmlA, htmlB]
+  function diffHtml(a, b) {
+    const A = a.split(/(\s+)/), B = b.split(/(\s+)/);
+    const n = A.length, m = B.length;
+    if (n * m > 4e6) return [esc(a), esc(b)]; // too long to diff in the browser
+    const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--)
+      for (let j = m - 1; j >= 0; j--)
+        dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    let i = 0, j = 0, ha = '', hb = '';
+    const mk = (s) => (/^\s+$/.test(s) ? esc(s) : `<mark>${esc(s)}</mark>`);
+    while (i < n && j < m) {
+      if (A[i] === B[j]) { ha += esc(A[i]); hb += esc(B[j]); i++; j++; }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) ha += mk(A[i++]);
+      else hb += mk(B[j++]);
+    }
+    while (i < n) ha += mk(A[i++]);
+    while (j < m) hb += mk(B[j++]);
+    return [ha, hb];
+  }
+
+  function run() {
+    const text = input.value;
+    const a = text ? V1(text) : '', b = text ? V2(text) : '';
+    const [ha, hb] = diffHtml(a, b);
+    v1Out.innerHTML = ha; v2Out.innerHTML = hb;
+
+    // Each distinct Syriac word, read on its own by both rule sets
+    const seen = new Map();
+    for (const w of text.split(/[\s.,:;!?()\[\]܀-܍]+/u)) {
+      if (!w || !/[ܐ-ܯ]/.test(w)) continue;
+      const e = seen.get(w);
+      if (e) { e.n++; continue; }
+      const o = V1(w), p = V2(w);
+      seen.set(w, { n: 1, o, p, differs: o.toLowerCase() !== p.toLowerCase() });
+    }
+    const rows = [...seen].filter(([, e]) => e.differs);
+    diffCount.textContent = text ? `${rows.length} of ${seen.size} distinct words` : '';
+    diffs.innerHTML = !text ? '<div class="empty">Nothing to compare yet.</div>'
+      : !rows.length ? '<div class="empty">Both rule sets read every word the same way (apart from capitals).</div>'
+      : '<table><thead><tr><th>Syriac</th><th>Current</th><th>New</th><th style="text-align:right">Times</th></tr></thead><tbody>' +
+        rows.map(([w, e]) => `<tr><td class="syr" lang="syc">${esc(w)}</td><td class="lat old">${esc(e.o)}</td><td class="lat">${esc(e.p)}</td><td class="n">${e.n}</td></tr>`).join('') +
+        '</tbody></table>';
+  }
+
+  let raf = 0;
+  input.addEventListener('input', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; run(); }); });
+  $('examples').addEventListener('click', () => { input.value = EXAMPLES; run(); });
+  $('clear').addEventListener('click', () => { input.value = ''; run(); input.focus(); });
+
+  function setScript(serto) {
+    document.body.classList.toggle('serto', serto);
+    $('font-estrangela').setAttribute('aria-pressed', !serto);
+    $('font-serto').setAttribute('aria-pressed', serto);
+    try { localStorage.setItem('syr-script', serto ? 'serto' : 'estrangela'); } catch {}
+  }
+  $('font-estrangela').addEventListener('click', () => setScript(false));
+  $('font-serto').addEventListener('click', () => setScript(true));
+  let serto = false;
+  try { serto = localStorage.getItem('syr-script') === 'serto'; } catch {}
+  setScript(serto);
+
+  input.value = EXAMPLES;
+  run();
+})();
+</script>
+</body>
+</html>
