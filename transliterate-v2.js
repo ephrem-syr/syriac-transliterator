@@ -172,6 +172,7 @@
     const L = w.length, last = w[L - 1], p1 = w[L - 2], p2 = w[L - 3];
     if (!p1) return false;
     if (last.base === ALAPH && E_VOWELS.has(vm(p1))) return true;                       // -e   ܡܰܠܟ̈ܶܐ
+    if (last.base === ALAPH && bare(last) && !vm(p1)) return true;                      // -e unvocalised ܡܠܟ̈ܐ
     if (last.base === YODH && bare(last) && PTHAHA_MARKS.has(vm(p1))) return true;      // -ay  ܒܢ̈ܰܝ
     if (last.base === YODH && p1.base === HE && p2 && p2.base === WAW) return true;     // -awhy
     if (last.base === NUN && p1.base === YODH && p2 &&
@@ -192,7 +193,15 @@
           const t = dotted[0];
           const k = t.diacs.indexOf(RUKKAKHA);
           // only when that U+0308 is the letter's only rukkakha-like mark
-          if (k >= 0 && t.diacs.filter((d) => d === RUKKAKHA).length === 1) t.diacs[k] = SEYAME;
+          if (k >= 0 && t.diacs.filter((d) => d === RUKKAKHA).length === 1) {
+            t.diacs[k] = SEYAME;
+            // the plural dots say nothing about softening: a begadkepat letter under them is soft after a vowel
+            const i = w.indexOf(t);
+            if (BEGADKEPAT.has(t.base) && i > 0 && vm(w[i - 1])) t.diacs.push(RUKKAKHA);
+            // unvocalised plural ending ܐ: read it -e, the same as when the zlama is written (ܟܬܒ̈ܐ = ܟܬܒ̈ܶܐ)
+            const p1 = w[w.length - 2];
+            if (w[w.length - 1].base === ALAPH && bare(w[w.length - 1]) && !vm(p1)) p1.diacs.push('\u0736');
+          }
         }
         const L = w.length;
         const silence = (t) => t.diacs.push('̱');
@@ -313,9 +322,8 @@
       const capitalise = capNext; // first sounded letter of the text or a sentence
       const cap = (s) => {
         if (!capitalise || !s) return s;
-        const first = Array.from(s).find((c) => c !== "'") || '';
-        const at = s.indexOf(first);
-        return first ? s.slice(0, at) + first.toUpperCase() + s.slice(at + first.length) : s;
+        // A word-initial Ain counts as the first letter: its ' takes the capital, so 'al stays lower case
+        return s[0].toUpperCase() + s.slice(1);
       };
 
       // ── WAW ──────────────────────────────────────────────────────────────

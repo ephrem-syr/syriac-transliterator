@@ -183,6 +183,8 @@
   }
   textarea::placeholder { color: var(--muted); opacity: .8; }
   body.serto .syr-text { font-size: 30px; }  /* Serto Jerusalem draws smaller than Noto */
+  /* Serto Jerusalem has a narrow space, so a final Lamadh leans over the next word: widen it */
+  body.serto .syr-text { word-spacing: .3em; }
   .syr-text::placeholder { direction: ltr; text-align: left; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.5; }
 
   .drop-hint {

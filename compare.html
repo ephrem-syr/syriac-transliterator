@@ -54,6 +54,8 @@
     padding: 14px 18px; direction: rtl; font-family: var(--syr-font); font-size: 24px; line-height: 1.9;
   }
   body.serto textarea { font-size: 30px; }
+  /* Serto Jerusalem has a narrow space, so a final Lamadh leans over the next word: widen it */
+  body.serto textarea, body.serto td.syr, body.serto .rules .syr { word-spacing: .3em; }
   textarea:focus { outline: none; }
   textarea::placeholder { direction: ltr; text-align: left; font: 15px/1.5 Inter, system-ui, sans-serif; color: var(--muted); }
   .outs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
@@ -120,9 +122,9 @@
     <ol>
       <li><b>Taw</b>: its own dots decide first (qushaya → t, rukkakha → th). Without dots, th only right after a vowel sound, not after a consonantal y/w: <span class="syr">ܒܰܝܬܳܐ</span> bayto, <span class="syr">ܡܰܘܬܳܐ</span> mawto, but <span class="syr">ܒܶܝܬ݂</span> beth. After a silent Nun, t stays hard (<span class="syr">ܡܕ݂ܺܝܢ݇ܬܳܐ</span> mḏito).</li>
       <li><b>Pe</b> with qushaya is p (<span class="syr">ܦ݁ܰܘܠܳܘܣ</span> Pawlos). Without it, still f.</li>
-      <li><b>Seyame</b>: plural dots (U+0308) on ܒ ܓ ܕ ܟ ܦ ܬ in a plural word no longer soften the letter (<span class="syr">ܡܰܠܟ̈ܶܐ</span> malke).</li>
+      <li><b>Seyame</b>: plural dots (U+0308) on ܒ ܓ ܕ ܟ ܦ ܬ in a plural word no longer soften the letter by themselves; it is soft only after a vowel, as with any unmarked letter (<span class="syr">ܡܰܠܟ̈ܶܐ</span> malke, <span class="syr">ܟܬܳܒ̈ܶܐ</span> ktove). Written vowels don't change this: <span class="syr">ܟܬܒ̈ܐ</span> and <span class="syr">ܟܬܒ̈ܶܐ</span> both read ktbe.</li>
       <li><b>More marks understood</b>: Syriac qushshaya (U+0741), dot below as rukkakha (U+0323), and the silent-letter lines U+0747 / U+0748.</li>
-      <li><b>Capitals and punctuation</b>: capital after <span class="syr">܂ ܀</span>, at a sentence-initial ܥ, and when the text starts with a silent ܐ; a space after Syriac punctuation; “kohno”, “'amo”, “mšamšono” capitalised only as whole words.</li>
+      <li><b>Capitals and punctuation</b>: capital after <span class="syr">܂ ܀</span>; a word-initial ܥ counts as the first letter, so the letter after it stays lower case (<span class="syr">ܥܰܠ</span> 'al); a capital when the text starts with a silent ܐ; a space after Syriac punctuation; “kohno”, “'amo”, “mšamšono” capitalised only as whole words.</li>
       <li><b>Silent endings</b>: -awhy reads -aw (<span class="syr">ܐܺܝܬܰܘܗܝ</span> ithaw), <span class="syr">ܡܳܪܝ</span> reads Mor.</li>
       <li><b>Dalath</b> after ܝ with qushaya stays hard d.</li>
     </ol>
@@ -141,7 +143,7 @@
     'ܒܰܝܬܳܐ ܡܰܘܬܳܐ ܒܶܝܬ݂ ܟܬ' + R + 'ܳܒ' + R + 'ܳܐ ܡܰܠܟܬ݂ܳܐ ܩܳܛܠܰܬ',
     'ܦ݁ܰܘܠܳܘܣ ܦܰܘܠܳܘܣ ܡܰܠܟ' + R + 'ܶܐ ܥܰܒ݂ܕ' + R + 'ܶܐ ܡܰܠܟ' + R + 'ܳܬܳܐ',
     'ܡܕ݂ܺܝܢ݇ܬܳܐ ܐܺܝܬܰܘܗܝ ܥܰܒ݂ܕ' + R + 'ܰܘܗܝ ܡܳܪܝ ܐܰܦܪܶܝܡ',
-    'ܐܰܒ݂ܳܐ܂ ܐܰܒ݂ܳܐ܀ܐܠܗܐ ܥܰܠ ܐܰܪܥܳܐ ܠܥܰܡܳܐ ܚܰܝܕ̇ܳܐ',
+    'ܐܰܒ݂ܳܐ܂ ܐܰܒ݂ܳܐ܀ܐܠܗܐ ܥܰܠ ܐܰܪܥܳܐ ܠܥܰܡܳܐ ܚܰܝܕ̇ܳܐ ܟܬܒ' + R + 'ܐ ܟܬܒ' + R + 'ܶܐ',
   ].join('\n');
 
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
