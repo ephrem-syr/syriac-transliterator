@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Checks Latin → Syriac → Latin gives back the original Latin (ignoring case).
-// Only Latin that the forward rules can actually produce is tested: e.g. "bayto"
-// can never be produced (t after y is always read "th"), so random words are first
+// Only Latin that the forward rules can actually produce is tested: e.g. "leḵy"
+// can never be produced (a final y after ḵ is silent), so random words are first
 // normalised to their producible form with transliterate(latinToSyriac(word)).
 // Usage: node test/roundtrip.js [count] [-v]
 const { transliterate, latinToSyriac } = require('../transliterate.js');
 
 const known = [
-  'šlomo', 'aloho', 'maryam', 'kohno', 'mšamšono', 'barnošo', 'baytho', 'lu', 'li', 'leḵy',
+  'šlomo', 'aloho', 'maryam', 'kohno', 'mšamšono', 'barnošo', 'bayto', 'lu', 'li', 'leḵ',
   "'amo", 'qadišo', 'ṭubo', 'šubḥo', 'ḥubo', 'malko', 'mšiḥo', 'qurbono', 'ruḥo', 'yešu',
   'abo', 'bro', 'emo', 'urḥo', 'kad', 'šlomo lek maryam. kohno', 'line one\nline two',
 ];

@@ -6,22 +6,58 @@ Converts pointed Syriac text to Latin transliteration (Western reading tradition
 Usage:
     python syriac_transliterate.py <input.txt>
     python syriac_transliterate.py <input.txt> <output.txt>
+
+Gives the same output as transliterate.js (see test/parity.js).
+
+Changes from the earlier rules (v1):
+ 1. Taw: its own marks decide first (qushaya → t, rukkakha → th). Unmarked
+    Taw is th only right after a vowel sound (a vowel sign or a silent
+    mater), not after consonantal y/w: ܒܰܝܬܳܐ bayto, ܡܰܘܬܳܐ mawto,
+    ܒܶܝܬ݂ beth. After a silent Nun (assimilated, ܡܕܝܢ݇ܬܳܐ, ܐܰܢ̱ܬ) Taw is hard.
+ 2. ܦ with qushaya → p (ܦ݁ܰܘܠܳܘܣ Pawlos); otherwise f as before.
+ 3. Seyame: two dots above (U+0308) are always the plural dots, never
+    rukkakha; only a dot below (U+0742, U+0323) is rukkakha. A ܓ ܕ ܟ ܦ ܬ under
+    seyame is soft after a vowel; ܒ is not (Western usage). An unvowelled
+    final ܐ in a seyame word reads -e (ܟܬ̈ܳܒ̈ܐ ktobe, ܡܰܠܟ̈ܶܐ malke).
+ 4. Syriac qushshaya U+0741 = qushaya, dot below U+0323 = rukkakha,
+    U+0747 / U+0748 (talqana) = silent letter.
+ 5. Capital after ܂ ܀ and at a sentence-initial ܥ; Syriac punctuation is a
+    word break; always-capitalised words match whole words only.
+ 6. Silent -ܗܝ in -awhy (ܐܺܝܬܰܘܗܝ ithaw) and silent Yodh in ܡܳܪܝ (Mor).
+ 7. Qushaya on ܕ after ܝ is respected (hard d).
+ 8. Yodh after zqapha is sounded: ܒܥܳܝ b'oy, ܪܰܒܳܐܝ raboy (but the adverb
+    ending -ܳܐܝܬ is -oith).
+ 9. Final ܝ after a vowelless ܟ is silent (feminine "your"): ܐܰܒܽܘܟ݂ܝ abuḵ.
+10. Final ܗ̇ ("her") reads -eh when no vowel is written before it:
+    ܨܠܳܬ݂ܗ̇ ṣlotheh, but ܕܰܟܪܺܝܗ̇ dakrih.
+11. h + h and b + b are split by a dash: šeloth-hun, wab-bo'utheḵ.
+12. Final ܝ after any vowelless consonant is silent in a vowelled word:
+    ܐܶܬ݂ܡܳܠܝ ethmol.
+13. ܠܰܝܬ has a soft Taw like ܐܺܝܬ: ܠܰܝܬܰܘܗܝ laythaw.
+14. ܘ without a vowel is o between two consonants inside a word (ܨܠܘܬ݂ܶܟ݂ܝ
+    ṣlotheḵ); w at the start or end of a word and next to a. With its own
+    vowel it is always sounded: ܪܳܘܰܝܳܐ rowayo, ܕܰܢܩܰܘܽܘܢ danqawun.
+15. The Eastern u (U+073C) and o (U+073F) signs are vowels only on ܘ. On other
+    letters they are a dot below (rukkakha) / above: ܕܰܚܢܳܢܳܟܼ daḥnonoḵ, ܠܳܗܿ loh.
 """
 
-import sys, os, re
+import sys, os, re, unicodedata
 
 # ── DIACRITIC CONSTANTS ───────────────────────────────────────────────────────
-SILENT_MARKS  = {'\u0304', '\u0305', '\u0331'}  # U+0331 = Linea Occultans
-RUKKAKHA      = '\u0308'   # soft-consonant / Syame (plural dots) — same codepoint
+SILENT_MARKS  = {'\u0304', '\u0305', '\u0331', '\u0747', '\u0748'}  # U+0331 = Linea Occultans, U+0747/0748 = talqana
+RUKKAKHA      = '\u0308'   # internal marker for a soft consonant; a typed U+0308 becomes SEYAME
 SYRIAC_RUKKAKHA = '\u0742' # Syriac rukkakha (e.g. ܟ݂) — read the same as RUKKAKHA
 QUSHAYA       = '\u0307'
+SYRIAC_QUSHSHAYA = '\u0741' # read the same as QUSHAYA
+SEYAME        = 'seyame'   # internal marker: two dots above are always the plural dots
 DOT_BELOW     = '\u0323'
 TATWEEL       = '\u0640'
 
 PTHAHA        = '\u0730'
 ZQAPHA        = '\u0733'
 ESASA         = '\u073D'
-HSOSO         = '\u073C'
+RWAHA         = '\u073F'   # Eastern o: a dot above ܘ
+HBASA_ESASA   = '\u073C'   # Eastern u: a dot below ܘ
 HBASA_MARKS   = {'\u073A', '\u073B', '\u073F'}
 PTHAHA_MARKS  = {'\u0730', '\u0731', '\u0732'}
 
@@ -37,6 +73,8 @@ VOWEL_MAP = {
 U_VOWELS  = {'\u073C', '\u073D', '\u073E'}
 IE_VOWELS = {'\u073A', '\u073B', '\u073F', '\u0736', '\u0737', '\u0738', '\u0739',
              '\u0733', '\u0734', '\u0735'}
+
+O_VOWELS  = {'\u0733', '\u0734', '\u0735'}
 
 ALL_DIACRITICS = set(VOWEL_MAP.keys()) | SILENT_MARKS | {
     RUKKAKHA, QUSHAYA, DOT_BELOW, TATWEEL,
@@ -71,8 +109,20 @@ WAW    = '\u0718'
 YODH   = '\u071D'
 AIN    = '\u0725'
 TAW    = '\u072C'
+NUN    = '\u0722'
+HE     = '\u0717'
+KAPH   = '\u071F'
+RESH   = '\u072A'
+MIM    = '\u0721'
+PE     = '\u0726'
+LAMADH = '\u0720'
 
-TAW_SPIRANT_TRIGGERS = {ALAPH, YODH, WAW}
+# Letters softened by the after-a-vowel rule. Western Syriac usually keeps ܒ hard
+# unless it is marked; an Eastern reading would add ܒ here.
+SOFT_AFTER_VOWEL = {'\u0713', DALATH, KAPH, PE, TAW}
+NOT_VOWELS = {QUSHAYA, DOT_BELOW, RUKKAKHA, SEYAME}
+SYRIAC_PUNCT = {chr(c) for c in range(0x0700, 0x070E)}
+CAP_PUNCT  = {'.', ':', '\u0700', '\u0702', '\u0703'}
 
 ALWAYS_CAPITALISE = {'kohno', "'amo", 'mšamšono'}
 
@@ -84,11 +134,22 @@ def get_vowel_mark(diacs):
         if d in VOWEL_MAP: return d
     return None
 def is_word_boundary(ch):
-    return ch in (' ','\n','\t','\r','.',',',':',';','!','?','(',')',']','[')
+    return ch in (' ','\n','\t','\r','.',',',':',';','!','?','(',')',']','[') or ch in SYRIAC_PUNCT
+def ends_in_vowel(s): return s[-1:].lower() in ('a','e','i','o','u')
 def is_arabic(ch):
     cp = ord(ch)
     return (0x0600<=cp<=0x06FF or 0x0750<=cp<=0x077F or
             0xFB50<=cp<=0xFDFF or 0xFE70<=cp<=0xFEFF)
+
+def read_mark(d, base):
+    """The mark as the rules below see it."""
+    if d == RUKKAKHA: return SEYAME                        # two dots above = plural dots
+    if d in (SYRIAC_RUKKAKHA, DOT_BELOW): return RUKKAKHA  # only a dot below is rukkakha
+    if d == SYRIAC_QUSHSHAYA: return QUSHAYA
+    # Eastern u / o signs are vowels only on ܘ; elsewhere a plain dot below / above
+    if d == HBASA_ESASA and base != WAW: return RUKKAKHA
+    if d == RWAHA and base not in (WAW, YODH): return QUSHAYA
+    return d
 
 # ── TOKENISER ─────────────────────────────────────────────────────────────────
 def tokenise(text):
@@ -110,7 +171,7 @@ def tokenise(text):
             base = ch; i += 1; diacs = []
             while i < len(text) and (is_syriac_diacritic(text[i]) or text[i] == TATWEEL):
                 if text[i] != TATWEEL:
-                    diacs.append(RUKKAKHA if text[i] == SYRIAC_RUKKAKHA else text[i])
+                    diacs.append(read_mark(text[i], base))
                 i += 1
             tokens.append(('syriac', base, diacs))
         elif is_syriac_diacritic(ch) or ch == TATWEEL:
@@ -121,9 +182,73 @@ def tokenise(text):
     flush_arabic()
     return tokens
 
+# ── WORD-LEVEL FIXES ──────────────────────────────────────────────────────────
+# Tokens are ('syriac', base, diacs); diacs is a list that is extended here.
+def bare(t):
+    """No vowel and no silent mark on this letter."""
+    return not (set(t[2]) - NOT_VOWELS)
+
+def vm(t):
+    return get_vowel_mark(t[2]) if t else None
+
+def prepare_word(w):
+    """Plural dots and silent endings, before the word is read letter by letter."""
+    L = len(w)
+    if not L: return
+    silence = lambda t: t[2].append('\u0331')
+    # 3. Seyame never softens a letter by itself. A begadkepat letter under it
+    # with no mark of its own is soft after a vowel.
+    seyame = [i for i, t in enumerate(w) if SEYAME in t[2]]
+    for i in seyame:
+        t = w[i]
+        if (t[1] in SOFT_AFTER_VOWEL and i > 0 and vm(w[i-1])
+                and RUKKAKHA not in t[2] and QUSHAYA not in t[2]):
+            t[2].append(RUKKAKHA)
+    last  = w[-1]
+    prev  = w[-2] if L >= 2 else None
+    final_yodh = last[1] == YODH and bare(last)
+    # unvowelled plural ending ܐ: read it -e, as if the zlama were written
+    if seyame and L >= 2 and last[1] == ALAPH and bare(last) and not vm(prev):
+        prev[2].append('\u0736')
+    # 6a. -awhy: ܐܺܝܬܰܘܗܝ → He and Yodh are silent
+    if (L >= 4 and final_yodh and prev[1] == HE and bare(prev)
+            and w[-3][1] == WAW and bare(w[-3]) and vm(w[-4]) in PTHAHA_MARKS):
+        silence(last); silence(prev)
+    # 6b. ܡܳܪܝ (also with a one-letter prefix ܕ ܠ ܘ ܒ) → Mor
+    if ((L == 3 or (L == 4 and w[0][1] in (DALATH, LAMADH, WAW, '\u0712')))
+            and last[1] == YODH and bare(last) and prev[1] == RESH and not vm(prev)
+            and w[-3][1] == MIM and vm(w[-3]) == ZQAPHA):
+        silence(last)
+    # 9. feminine "your" -ܟܝ → the Yodh is silent
+    if L >= 3 and last[1] == YODH and bare(last) and prev[1] == KAPH and bare(prev):
+        silence(last)
+    # 10. "her" -ܗ̇ → -eh, unless a vowel (or its mater) is already written before it
+    if (L >= 2 and last[1] == HE and QUSHAYA in last[2] and not vm(last)
+            and bare(prev) and prev[1] not in (ALAPH, WAW, YODH)):
+        prev[2].append('\u0736')
+    # 12. in a vowelled word, final ܝ after a vowelless consonant is silent: ܐܶܬ݂ܡܳܠܝ (not ܒܢ̈ܝ)
+    if (L >= 3 and not seyame and any(vm(t) for t in w) and last[1] == YODH and bare(last)
+            and bare(prev) and prev[1] not in (ALAPH, WAW, YODH)):
+        silence(last)
+    # 13. ܠܰܝܬ is ܠܳܐ + ܐܺܝܬ, so its Taw is soft although it follows ay
+    for i in range(min(3, L - 2)):
+        taw = w[i+2]
+        if (w[i][1] == LAMADH and vm(w[i]) in PTHAHA_MARKS and w[i+1][1] == YODH and bare(w[i+1])
+                and taw[1] == TAW and QUSHAYA not in taw[2]
+                and (i + 3 == L or vm(taw) in PTHAHA_MARKS)):
+            taw[2].append(RUKKAKHA); break
+
+def prepare_words(tokens):
+    w = []
+    for t in tokens:
+        if t[0] == 'syriac': w.append(t)
+        elif t[0] == 'arabic' or is_word_boundary(t[1]):
+            prepare_word(w); w = []
+    prepare_word(w)
+
 # ── TRANSLITERATION ───────────────────────────────────────────────────────────
 def transliterate_tokens(tokens):
-    result = []
+    prepare_words(tokens)
     n = len(tokens)
 
     def next_syriac_exists(idx):
@@ -133,13 +258,6 @@ def transliterate_tokens(tokens):
             if t[0] == 'other' and is_word_boundary(t[1]): return False
         return False
 
-    def next_syriac_token(idx):
-        for j in range(idx+1, n):
-            t = tokens[j]
-            if t[0] == 'syriac': return t
-            if t[0] == 'other' and is_word_boundary(t[1]): return None
-        return None
-
     def prev_token(idx):
         for j in range(idx-1, -1, -1):
             t = tokens[j]
@@ -147,42 +265,33 @@ def transliterate_tokens(tokens):
             if t[0] == 'other' and is_word_boundary(t[1]): return None
         return None
 
-    def prev_vowel_mark(idx):
-        t = prev_token(idx)
-        return get_vowel_mark(t[2]) if t else None
-
     def prev_base(idx):
         t = prev_token(idx)
         return t[1] if t else None
 
     def effective_prev_vowel_mark(idx):
-        """Like prev_vowel_mark but skips over a vowelless Alaph (silent carrier).
-
-        Fixes patterns like:
-          ܒܽܐܘ  – Waw sees Alaph (no vowel), must look through to Esasa on Beth
-          ܺܐܝ   – Yodh sees Alaph (no vowel), must look through to Hbasa on Beth
-        Without this, both letters fall to incorrect default output.
-        """
+        """Vowel mark of the previous letter, looking through a vowelless Alaph
+        (silent carrier), as in ܒܽܐܘ."""
         for j in range(idx - 1, -1, -1):
             t = tokens[j]
             if t[0] == 'other':
                 if is_word_boundary(t[1]): return None
                 continue
             if t[0] == 'syriac':
-                b2, d2 = t[1], t[2]
-                vm2 = get_vowel_mark(d2)
-                if b2 == ALAPH and not vm2:
-                    continue  # vowelless Alaph is a silent carrier — skip it
-                return vm2
+                mark = vm(t)
+                if t[1] == ALAPH and not mark: continue
+                return mark
         return None
 
-    def after_punct(idx, chars):
-        for j in range(idx-1, -1, -1):
+    def consonant_follows(idx):
+        """Is the next sounded letter of the word a consonant (not ܐ, ܘ or a vowel-like ܝ)?"""
+        for j in range(idx+1, n):
             t = tokens[j]
-            if t[0] == 'other':
-                if t[1] in (' ','\n','\t','\r'): continue
-                return t[1] in chars
-            return False
+            if t[0] != 'syriac':
+                if t[0] == 'arabic' or is_word_boundary(t[1]): return False
+                continue
+            if set(t[2]) & SILENT_MARKS: continue
+            return not (t[1] in (ALAPH, WAW) or (t[1] == YODH and not vm(t)))
         return False
 
     def is_word_initial(idx):
@@ -201,129 +310,114 @@ def transliterate_tokens(tokens):
                 return is_word_initial(j)
         return False
 
-    for idx, tok in enumerate(tokens):
-        if tok[0] == 'arabic':
-            result.append(f'[arabic: {tok[1]}]'); continue
-        if tok[0] == 'other':
-            result.append(tok[1]); continue
-
-        _, base, diacritics = tok
+    def read_letter(idx, word_out):
+        """Latin for one Syriac letter; word_out is the Latin of the word so far."""
+        _, base, diacritics = tokens[idx]
         diac_set = set(diacritics)
-
-        if diac_set & SILENT_MARKS: continue
+        if diac_set & SILENT_MARKS: return ''
 
         vowel_mark = get_vowel_mark(diacritics)
         vowel = VOWEL_MAP[vowel_mark] if vowel_mark else ''
 
-        capitalise = (idx == 0) or after_punct(idx, {'.', ':'})
-        def cap(s):
-            return (s[0].upper() + s[1:]) if (capitalise and s) else s
-
         # ── WAW ──────────────────────────────────────────────────────────────
         if base == WAW:
-            if vowel_mark == ESASA:
-                result.append(cap('u')); continue
-            if vowel_mark == ZQAPHA:
-                result.append(cap('wo')); continue
-            # Bare Waw is a silent mater lectionis after a u-class or o-class
-            # vowel. We look through a vowelless Alaph carrier to find the
-            # effective preceding vowel (fixes ܒܽܐܘ → 'bu', not 'buw').
-            # Each consonant now always emits its own vowel mark directly, so
-            # Waw must never re-emit it — output 'w' only when truly consonantal.
-            epvm = effective_prev_vowel_mark(idx)
-            if epvm in U_VOWELS:
-                continue                      # silent u-mater: ܢܽܘ, ܥܽܘ, ܒܽܐܘ…
-            if epvm == ZQAPHA:
-                continue                      # silent o-mater: ܢܳܘ…
-            result.append(cap('w' + vowel)); continue
+            if vowel_mark in U_VOWELS:
+                if vm(prev_token(idx)) in U_VOWELS: return ''      # u written twice
+                return 'wu' if ends_in_vowel(word_out) else 'u'    # ܕܰܢܩܰܘܽܘܢ danqawun
+            if vowel_mark == RWAHA:
+                return 'wo' if ends_in_vowel(word_out) else 'o'
+            if not vowel_mark:
+                epvm = effective_prev_vowel_mark(idx)
+                if epvm in U_VOWELS or epvm == ZQAPHA: return ''   # silent u- or o-mater
+                if (word_out and not ends_in_vowel(word_out) and word_out[-1].lower() != 'w'
+                        and consonant_follows(idx)):
+                    return 'o'                                     # between two consonants
+            return 'w' + vowel
 
         # ── YODH ─────────────────────────────────────────────────────────────
         if base == YODH:
-            real_diacs = diac_set - {QUSHAYA, DOT_BELOW, RUKKAKHA}
-            if HBASA_MARKS & real_diacs:
-                result.append(cap('i')); continue
+            real_diacs = diac_set - NOT_VOWELS
+            if HBASA_MARKS & real_diacs: return 'i'
             if not real_diacs:
-                # Use effective_prev_vowel_mark so that a silent vowelless
-                # Alaph (ܺܐܝ pattern) does not mask the true preceding vowel
-                # and produce a spurious second 'i'.
                 epvm = effective_prev_vowel_mark(idx)
-                if epvm in PTHAHA_MARKS:
-                    result.append(cap('y')); continue   # Pthaha before Yodh → y
-                if epvm in IE_VOWELS:
-                    continue                             # mater, silent
-                result.append(cap('y') if not next_syriac_exists(idx) else cap('i'))
-                continue
-            result.append(cap('y' + vowel)); continue
+                if epvm in PTHAHA_MARKS: return 'y'                # Pthaha before Yodh → y
+                if epvm in O_VOWELS:                               # sounded after o, but -ܳܐܝܬ → -oith
+                    return 'i' if prev_base(idx) == ALAPH and next_syriac_exists(idx) else 'y'
+                if epvm in IE_VOWELS: return ''                    # mater, silent
+                return 'i' if next_syriac_exists(idx) else 'y'
+            return 'y' + vowel
 
-        # ── ALAPH ─────────────────────────────────────────────────────────────
+        # ── ALAPH ────────────────────────────────────────────────────────────
         if base == ALAPH:
-            if not vowel_mark:
-                # Find the true preceding Syriac token, skipping:
-                #  - non-boundary 'other' tokens
-                #  - bare Yodh or bare Waw that are silent matres lectionis
-                true_prev = None
-                for j in range(idx - 1, -1, -1):
-                    tj = tokens[j]
-                    if tj[0] == 'other':
-                        if is_word_boundary(tj[1]): break
-                        continue
-                    if tj[0] == 'syriac':
-                        b2, d2 = tj[1], tj[2]
-                        real2 = set(d2) - {QUSHAYA, DOT_BELOW, RUKKAKHA}
-                        if b2 == YODH and not real2:
-                            continue  # silent mater, keep walking back
-                        if b2 == WAW and not real2:
-                            continue  # silent mater, keep walking back
-                        true_prev = tj
-                        break
-                nxt = tokens[idx + 1] if idx + 1 < len(tokens) else None
-                yodh_vowel = (nxt is not None and nxt[0] == 'syriac' and nxt[1] == YODH
-                              and not (set(nxt[2]) - {QUSHAYA, DOT_BELOW, RUKKAKHA}))
-                if true_prev is None:
-                    # word-initial unpointed Alaph, also after a bare Waw prefix:
-                    # ܐܠܗܐ → alha, ܘܐܠܗܐ → walha (but ܐܝܬ → ith: Yodh gives the vowel)
-                    if not yodh_vowel:
-                        result.append(cap('a'))
-                elif true_prev is not None and not get_vowel_mark(true_prev[2]):
-                    result.append(cap('a'))
-                # else: prev has a vowel → Alaph is silent
-            else:
-                result.append(cap(vowel))
-            continue
+            if vowel_mark: return vowel
+            # Find the true preceding letter, skipping a bare Yodh or Waw
+            true_prev = None
+            for j in range(idx - 1, -1, -1):
+                tj = tokens[j]
+                if tj[0] == 'other':
+                    if is_word_boundary(tj[1]): break
+                    continue
+                if tj[0] == 'syriac':
+                    if tj[1] in (YODH, WAW) and bare(tj): continue
+                    true_prev = tj
+                    break
+            if true_prev is None:
+                # word-initial unpointed Alaph, also after a bare Waw prefix:
+                # ܐܠܗܐ → alha, ܘܐܠܗܐ → walha (but ܐܝܬ → ith: Yodh gives the vowel)
+                nxt = tokens[idx + 1] if idx + 1 < n else None
+                yodh_vowel = (nxt is not None and nxt[0] == 'syriac'
+                              and nxt[1] == YODH and bare(nxt))
+                return '' if yodh_vowel else 'a'
+            return '' if vm(true_prev) else 'a'
 
-        # ── AIN ───────────────────────────────────────────────────────────────
-        if base == AIN:
-            result.append("'" + vowel)
-            continue
+        # ── AIN ──────────────────────────────────────────────────────────────
+        if base == AIN: return "'" + vowel
 
-        # ── DALATH: preceded by Yodh → always soft ḏ ─────────────────────────
+        soft = RUKKAKHA in diac_set and not preceded_by_word_initial_waw(idx)
+        hard = QUSHAYA in diac_set
+
+        # ── DALATH: preceded by Yodh → soft ḏ, unless marked hard ────────────
         if base == DALATH:
-            pb = prev_base(idx)
-            if pb == YODH:
-                cons = '\u1e0f'
-            elif RUKKAKHA in diac_set and not preceded_by_word_initial_waw(idx):
-                cons = CONSONANT_SOFT.get(base, CONSONANT_HARD[base])
-            else:
-                cons = CONSONANT_HARD[base]
-            result.append(cap(cons + vowel)); continue
+            return ('\u1e0f' if not hard and (soft or prev_base(idx) == YODH) else 'd') + vowel
 
-        # ── TAW ───────────────────────────────────────────────────────────────
+        # ── TAW ──────────────────────────────────────────────────────────────
         if base == TAW:
-            pb = prev_base(idx)
-            if pb in TAW_SPIRANT_TRIGGERS and not preceded_by_word_initial_waw(idx):
-                cons = 'th'
-            else:
-                cons = 't'
-            result.append(cap(cons + vowel)); continue
+            pt = prev_token(idx)
+            if pt and pt[1] == NUN and set(pt[2]) & SILENT_MARKS: th = False  # assimilated n
+            elif hard: th = False
+            elif RUKKAKHA in diac_set: th = soft
+            else: th = ends_in_vowel(word_out)                     # after a vowel sound
+            return ('th' if th else 't') + vowel
 
-        # ── ALL OTHER CONSONANTS ──────────────────────────────────────────────
-        has_rukkakha = RUKKAKHA in diac_set
-        if has_rukkakha and base in CONSONANT_SOFT and not preceded_by_word_initial_waw(idx):
-            cons = CONSONANT_SOFT[base]
+        # ── PE: qushaya → p ──────────────────────────────────────────────────
+        if base == PE and hard: return 'p' + vowel
+
+        # ── ALL OTHER CONSONANTS ─────────────────────────────────────────────
+        if soft and base in CONSONANT_SOFT: return CONSONANT_SOFT[base] + vowel
+        return CONSONANT_HARD.get(base, f'[U+{ord(base):04X}]') + vowel
+
+    result   = []
+    word_out = ''     # Latin produced so far for the current word
+    cap_next = True   # next sounded letter starts the text or a sentence
+    for idx, tok in enumerate(tokens):
+        if tok[0] == 'arabic':
+            result.append(f'[arabic: {tok[1]}]')
+            word_out = ''; cap_next = False
+        elif tok[0] == 'other':
+            ch = tok[1]
+            result.append(ch)
+            if is_word_boundary(ch): word_out = ''
+            if ch in CAP_PUNCT: cap_next = True
+            elif ch not in (' ', '\n', '\t', '\r'): cap_next = False
         else:
-            cons = CONSONANT_HARD.get(base, f'[U+{ord(base):04X}]')
-
-        result.append(cap(cons + vowel))
+            out = read_letter(idx, word_out)
+            if not out: continue
+            # A word-initial Ain counts as the first letter: its ' takes the capital
+            if cap_next: out = out[0].upper() + out[1:]
+            # h + h, b + b: a dash keeps the two letters apart (šeloth-hun, wab-bo'utheḵ)
+            if word_out and (result[-1][-1:] + out[0]).lower() in ('hh', 'bb'): out = '-' + out
+            result.append(out)
+            word_out += out; cap_next = False
 
     return ''.join(result)
 
@@ -332,12 +426,16 @@ def post_process(text):
     syriac_punct = {'܀':'.','܁':',','܂':'.','܃':':','܄':';','܅':'!','܆':'?','܇':'-','܈':'–'}
     for s, d in syriac_punct.items():
         text = text.replace(s, d)
+    # a space between punctuation and the next letter: ܀ܐ → ". A"
+    def space_after(m):
+        nxt = text[m.end():m.end()+1]
+        return m.group(0) + (' ' if nxt == "'" or (nxt and unicodedata.category(nxt)[0] == 'L') else '')
+    text = re.sub(r'[.,:;!?]', space_after, text)
     lines = [re.sub(r'  +', ' ', line).strip() for line in text.split('\n')]
     text = '\n'.join(lines).strip()
-    text = re.sub(r'otan\b', 'othan', text, flags=re.IGNORECASE)
-    text = re.sub(r'\bbtulto\b', 'bthulto', text, flags=re.IGNORECASE)
+    text = re.sub(r'\bbtulto\b', lambda m: m.group(0)[0] + 'th' + m.group(0)[2:], text, flags=re.IGNORECASE)
     for word in ALWAYS_CAPITALISE:
-        pattern = re.compile(re.escape(word), re.IGNORECASE)
+        pattern = re.compile(r'(?<!\w)' + re.escape(word) + r'(?!\w)', re.IGNORECASE)
         def cap_first_letter(m):
             s = m.group(0)
             return re.sub(r'([a-zA-Z\u0161\u1e25\u1e6d\u1e63\u1e35\u1e0f\u0121\u0160\u1e24\u1e6c\u1e62\u1e34\u1e0e\u0120])', lambda x: x.group(1).upper(), s, count=1)

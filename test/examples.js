@@ -1,5 +1,5 @@
-// Words whose v2 reading has been agreed. Run: node test/examples-v2.js
-const { transliterate } = require('../transliterate-v2.js');
+// Words whose reading has been agreed. Run: node test/examples.js
+const { transliterate } = require('../transliterate.js');
 const WORDS = [
   ['ܘܰܨܠܳܝ','waṣloy'],
   ['ܘܰܛܥܳܝ',"waṭ'oy"],

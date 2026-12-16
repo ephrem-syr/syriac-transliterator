@@ -83,8 +83,8 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>Compare rules: current vs. new</h1>
-    <p class="lede">Paste Syriac text to see how the current rules (live on the <a href="./">main page</a>) and the proposed new rules read it. Words that come out differently are highlighted, and listed below the outputs.</p>
+    <h1>Compare rules: old vs. new</h1>
+    <p class="lede">Paste Syriac text to see how the old rules and the new rules (used on the <a href="./">main page</a>) read it. Words that come out differently are highlighted, and listed below the outputs.</p>
   </header>
 
   <div class="toolbar">
@@ -103,11 +103,11 @@
 
   <div class="outs">
     <section class="panel">
-      <div class="panel-head"><span class="panel-title">Current rules</span><span class="tag">live site</span></div>
+      <div class="panel-head"><span class="panel-title">Old rules</span><span class="tag">previous</span></div>
       <div class="out" id="v1" lang="syc-Latn" aria-live="polite"></div>
     </section>
     <section class="panel">
-      <div class="panel-head"><span class="panel-title">New rules</span><span class="tag">proposed</span></div>
+      <div class="panel-head"><span class="panel-title">New rules</span><span class="tag">live site</span></div>
       <div class="out" id="v2" lang="syc-Latn" aria-live="polite"></div>
     </section>
   </div>
@@ -138,13 +138,13 @@
   </section>
 </div>
 
-<script src="transliterate.js"></script>
-<script src="transliterate-v2.js"></script>
+<script src="transliterate-v1.js?v=2"></script>
+<script src="transliterate.js?v=2"></script>
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);
   const input = $('input'), v1Out = $('v1'), v2Out = $('v2'), diffs = $('diffs'), diffCount = $('diff-count');
-  const V1 = SyriacTransliterate.transliterate, V2 = SyriacTransliterateV2.transliterate;
+  const V1 = SyriacTransliterateV1.transliterate, V2 = SyriacTransliterate.transliterate;
   const R = '̈';
   const EXAMPLES = [
     'ܒܰܝܬܳܐ ܡܰܘܬܳܐ ܒܶܝܬ݂ ܟܬ' + R + 'ܳܒ' + R + 'ܳܐ ܡܰܠܟܬ݂ܳܐ ܩܳܛܠܰܬ',
@@ -197,7 +197,7 @@
     diffCount.textContent = text ? `${rows.length} of ${seen.size} distinct words` : '';
     diffs.innerHTML = !text ? '<div class="empty">Nothing to compare yet.</div>'
       : !rows.length ? '<div class="empty">Both rule sets read every word the same way (apart from capitals).</div>'
-      : '<table><thead><tr><th>Syriac</th><th>Current</th><th>New</th><th style="text-align:right">Times</th></tr></thead><tbody>' +
+      : '<table><thead><tr><th>Syriac</th><th>Old</th><th>New</th><th style="text-align:right">Times</th></tr></thead><tbody>' +
         rows.map(([w, e]) => `<tr><td class="syr" lang="syc">${esc(w)}</td><td class="lat old">${esc(e.o)}</td><td class="lat">${esc(e.p)}</td><td class="n">${e.n}</td></tr>`).join('') +
         '</tbody></table>';
   }
