@@ -18,6 +18,13 @@
  *     word break; always-capitalised words match whole words only.
  *  6. Silent -ܗܝ in -awhy (ܐܺܝܬܰܘܗܝ ithaw) and silent Yodh in ܡܳܪܝ (Mor).
  *  7. Qushaya on ܕ after ܝ is respected (hard d).
+ *  8. Yodh after zqapha is sounded: ܒܥܳܝ b'oy, ܪܰܒܳܐܝ raboy (but the adverb
+ *     ending -ܳܐܝܬ is -oith).
+ *  9. Final ܝ after a vowelless ܟ is silent (feminine "your"): ܐܰܒܽܘܟ݂ܝ abuḵ.
+ * 10. Final ܗ̇ ("her") reads -eh when no vowel is written before it:
+ *     ܨܠܳܬ݂ܗ̇ ṣlotheh, but ܕܰܟܪܺܝܗ̇ dakrih.
+ * 11. h + h and b + b are split by a dash: šeloth-hun, wab-bo'utheḵ.
+ * 12. The stem ܨܠܘܬ (prayer) without vowels reads ṣlot-: ܨܠܘܬ݂ܶܟ݂ܝ ṣlotheḵ.
  *
  * Works in the browser (window.SyriacTransliterateV2) and in Node (module.exports).
  */
@@ -51,6 +58,8 @@
   const U_VOWELS = new Set(['ܼ', 'ܽ', 'ܾ']);
   const IE_VOWELS = new Set(['ܺ', 'ܻ', 'ܿ', 'ܶ', 'ܷ', 'ܸ', 'ܹ',
     'ܳ', 'ܴ', 'ܵ']);
+
+  const O_VOWELS = new Set(['\u0733', '\u0734', '\u0735']);
 
   const ALL_DIACRITICS = new Set([
     ...Object.keys(VOWEL_MAP), ...SILENT_MARKS,
@@ -93,6 +102,7 @@
 
   const NUN = 'ܢ';
   const HE = 'ܗ';
+  const KAPH = 'ܟ';
   const RESH = 'ܪ';
   const MIM = 'ܡ';
   const PE = 'ܦ';
@@ -199,6 +209,19 @@
           w[L - 1].base === YODH && bare(w[L - 1]) && w[L - 2].base === RESH && !vm(w[L - 2]) &&
           w[L - 3].base === MIM && vm(w[L - 3]) === ZQAPHA) {
           silence(w[L - 1]);
+        }
+        // 9. feminine "your" -ܟܝ → the Yodh is silent
+        if (L >= 3 && w[L - 1].base === YODH && bare(w[L - 1]) &&
+          w[L - 2].base === KAPH && bare(w[L - 2])) silence(w[L - 1]);
+        // 10. "her" -ܗ̇ → -eh, unless a vowel (or its mater) is already written before it
+        if (L >= 2 && w[L - 1].base === HE && w[L - 1].diacs.includes(QUSHAYA) && !vm(w[L - 1]) &&
+          bare(w[L - 2]) && ![ALAPH, WAW, YODH].includes(w[L - 2].base)) w[L - 2].diacs.push('\u0736');
+        // 12. ܨܠܘܬ "prayer" without vowels → the Waw is o (not the plural ܨܠܘ̈ܬܐ)
+        if (!seyame.length) {
+          const i = w.findIndex((t, k) => t.base === 'ܨ' && w[k + 1] && w[k + 1].base === 'ܠ' &&
+            w[k + 2] && w[k + 2].base === WAW && w[k + 3] && w[k + 3].base === TAW &&
+            [t, w[k + 1], w[k + 2]].every(bare));
+          if (i >= 0 && i <= 2) w[i + 1].diacs.push(ZQAPHA); // up to two prefix letters
         }
       }
       w = [];
@@ -327,6 +350,10 @@
         if (realDiacs.size === 0) {
           const epvm = effectivePrevVowelMark(idx);
           if (PTHAHA_MARKS.has(epvm)) { result.push(cap('y')); return; } // Pthaha before Yodh → y
+          if (O_VOWELS.has(epvm)) {                                       // never a mater after o
+            const adverb = prevBase(idx) === ALAPH && nextSyriacExists(idx); // -ܳܐܝܬ → -oith
+            result.push(cap(adverb ? 'i' : 'y')); return;
+          }
           if (IE_VOWELS.has(epvm)) return;                                // mater, silent
           result.push(!nextSyriacExists(idx) ? cap('y') : cap('i'));
           return;
@@ -408,6 +435,11 @@
       const before = result.length;
       step(idx);
       const tok = tokens[idx];
+      // h + h, b + b: a dash keeps the two letters apart (šeloth-hun, wab-bo'utheḵ)
+      if (tok.type === 'syriac' && wordOut && result.length > before) {
+        const pair = (result[before - 1].slice(-1) + result[before][0]).toLowerCase();
+        if (pair === 'hh' || pair === 'bb') result[before] = '-' + result[before];
+      }
       const out = result.slice(before).join('');
       if (tok.type === 'syriac') { wordOut += out; if (out) capNext = false; }
       else {
@@ -510,7 +542,9 @@
   }
 
   function latinToSyriac(text) {
-    return text.normalize('NFC').toLowerCase().replace(LATIN_WORD, latinWordToSyriac);
+    return text.normalize('NFC').toLowerCase()
+      .replace(/h-(?=h)|b-(?=b)/g, (m) => m[0]) // the dash is only a reading aid
+      .replace(LATIN_WORD, latinWordToSyriac);
   }
 
   const api = { transliterate, latinToSyriac, tokenise, transliterateTokens, postProcess };
