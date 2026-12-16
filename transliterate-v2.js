@@ -24,7 +24,14 @@
  * 10. Final ܗ̇ ("her") reads -eh when no vowel is written before it:
  *     ܨܠܳܬ݂ܗ̇ ṣlotheh, but ܕܰܟܪܺܝܗ̇ dakrih.
  * 11. h + h and b + b are split by a dash: šeloth-hun, wab-bo'utheḵ.
- * 12. The stem ܨܠܘܬ (prayer) without vowels reads ṣlot-: ܨܠܘܬ݂ܶܟ݂ܝ ṣlotheḵ.
+ * 12. Final ܝ after any vowelless consonant is silent in a vowelled word:
+ *     ܐܶܬ݂ܡܳܠܝ ethmol.
+ * 13. ܠܰܝܬ has a soft Taw like ܐܺܝܬ: ܠܰܝܬܰܘܗܝ laythaw.
+ * 14. ܘ without a vowel is o between two consonants inside a word (ܨܠܘܬ݂ܶܟ݂ܝ
+ *     ṣlotheḵ); w at the start or end of a word and next to a. With its own
+ *     vowel it is always sounded: ܪܳܘܰܝܳܐ rowayo, ܕܰܢܩܰܘܽܘܢ danqawun.
+ * 15. The Eastern u (U+073C) and o (U+073F) signs are vowels only on ܘ. On other
+ *     letters they are a dot below (rukkakha) / above: ܕܰܚܢܳܢܳܟܼ daḥnonoḵ, ܠܳܗܿ loh.
  *
  * Works in the browser (window.SyriacTransliterateV2) and in Node (module.exports).
  */
@@ -43,6 +50,8 @@
 
   const ZQAPHA = 'ܳ';
   const ESASA = 'ܽ';
+  const RWAHA = '\u073F';        // Eastern o: a dot above ܘ
+  const HBASA_ESASA = '\u073C';  // Eastern u: a dot below ܘ
   const HBASA_MARKS = new Set(['ܺ', 'ܻ', 'ܿ']);
   const PTHAHA_MARKS = new Set(['ܰ', 'ܱ', 'ܲ']);
 
@@ -160,7 +169,10 @@
             const d = chars[i];
             // two dots above = seyame; only a dot below is rukkakha
             diacs.push(d === RUKKAKHA ? SEYAME : d === SYRIAC_RUKKAKHA || d === DOT_BELOW ? RUKKAKHA
-              : d === SYRIAC_QUSHSHAYA ? QUSHAYA : d);
+              : d === SYRIAC_QUSHSHAYA ? QUSHAYA
+              // Eastern u / o signs are vowels only on ܘ; elsewhere they are a plain dot below / above
+              : d === HBASA_ESASA && base !== WAW ? RUKKAKHA
+              : d === RWAHA && base !== WAW && base !== YODH ? QUSHAYA : d);
           }
           i++;
         }
@@ -216,12 +228,14 @@
         // 10. "her" -ܗ̇ → -eh, unless a vowel (or its mater) is already written before it
         if (L >= 2 && w[L - 1].base === HE && w[L - 1].diacs.includes(QUSHAYA) && !vm(w[L - 1]) &&
           bare(w[L - 2]) && ![ALAPH, WAW, YODH].includes(w[L - 2].base)) w[L - 2].diacs.push('\u0736');
-        // 12. ܨܠܘܬ "prayer" without vowels → the Waw is o (not the plural ܨܠܘ̈ܬܐ)
-        if (!seyame.length) {
-          const i = w.findIndex((t, k) => t.base === 'ܨ' && w[k + 1] && w[k + 1].base === 'ܠ' &&
-            w[k + 2] && w[k + 2].base === WAW && w[k + 3] && w[k + 3].base === TAW &&
-            [t, w[k + 1], w[k + 2]].every(bare));
-          if (i >= 0 && i <= 2) w[i + 1].diacs.push(ZQAPHA); // up to two prefix letters
+        // 12. in a vowelled word, final ܝ after a vowelless consonant is silent: ܐܶܬ݂ܡܳܠܝ (not ܒܢ̈ܝ)
+        if (L >= 3 && !seyame.length && w.some(vm) && w[L - 1].base === YODH && bare(w[L - 1]) &&
+          bare(w[L - 2]) && ![ALAPH, WAW, YODH].includes(w[L - 2].base)) silence(w[L - 1]);
+        // 13. ܠܰܝܬ is ܠܳܐ + ܐܺܝܬ, so its Taw is soft although it follows ay
+        for (let i = 0; i + 2 < L && i <= 2; i++) {
+          if (w[i].base === 'ܠ' && PTHAHA_MARKS.has(vm(w[i])) && w[i + 1].base === YODH && bare(w[i + 1]) &&
+            w[i + 2].base === TAW && !w[i + 2].diacs.includes(QUSHAYA) &&
+            (i + 3 === L || PTHAHA_MARKS.has(vm(w[i + 2])))) { w[i + 2].diacs.push(RUKKAKHA); break; }
         }
       }
       w = [];
@@ -277,6 +291,17 @@
         }
       }
       return null;
+    }
+
+    // Is the next sounded letter of the word a consonant (not ܐ, ܘ or a vowel-like ܝ)?
+    function consonantFollows(idx) {
+      for (let j = idx + 1; j < n; j++) {
+        const t = tokens[j];
+        if (t.type !== 'syriac') { if (t.type === 'arabic' || isWordBoundary(t.ch)) return false; continue; }
+        if (intersects(new Set(t.diacs), SILENT_MARKS)) continue;
+        return !(t.base === ALAPH || t.base === WAW || (t.base === YODH && !vm(t)));
+      }
+      return false;
     }
 
     function afterPunct(idx, chars) {
@@ -335,11 +360,17 @@
 
       // ── WAW ──────────────────────────────────────────────────────────────
       if (base === WAW) {
-        if (vowelMark === ESASA) { result.push(cap('u')); return; }
-        if (vowelMark === ZQAPHA) { result.push(cap('wo')); return; }
-        const epvm = effectivePrevVowelMark(idx);
-        if (U_VOWELS.has(epvm)) return; // silent u-mater
-        if (epvm === ZQAPHA) return;    // silent o-mater
+        if (U_VOWELS.has(vowelMark)) {
+          if (U_VOWELS.has(vm(prevToken(idx)))) return; // u written twice
+          result.push(cap(/[aeiou]$/i.test(wordOut) ? 'wu' : 'u')); return; // ܕܰܢܩܰܘܽܘܢ danqawun
+        }
+        if (vowelMark === RWAHA) { result.push(cap(/[aeiou]$/i.test(wordOut) ? 'wo' : 'o')); return; }
+        if (!vowelMark) {
+          const epvm = effectivePrevVowelMark(idx);
+          if (U_VOWELS.has(epvm)) return; // silent u-mater
+          if (epvm === ZQAPHA) return;    // silent o-mater
+          if (wordOut && !/[aeiouw]$/i.test(wordOut) && consonantFollows(idx)) { result.push(cap('o')); return; }
+        }
         result.push(cap('w' + vowel)); return;
       }
 

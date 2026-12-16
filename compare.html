@@ -129,7 +129,10 @@
       <li><b>Sounded Yodh</b>: ܝ after <i>o</i> is pronounced: <span class="syr">ܒܥܳܝ</span> b'oy, <span class="syr">ܪܰܒܳܐܝ</span> raboy. After a vowelless final ܟ (feminine “your”) it is silent: <span class="syr">ܐܰܒܽܘܟ݂ܝ</span> abuḵ.</li>
       <li><b>“Her” (final <span class="syr">ܗ̇</span>)</b> reads -eh when no vowel is written before it: <span class="syr">ܨܠܳܬ݂ܗ̇</span> ṣlotheh, but <span class="syr">ܕܰܟܪܺܝܗ̇</span> dakrih.</li>
       <li><b>Dashes</b> between h + h and b + b: <span class="syr">ܫܶܐܠܳܬ݂ܗܽܘܢ</span> šeloth-hun, <span class="syr">ܘܰܒܒܳܥܽܘܬ݂ܶܟ݂</span> wab-bo'utheḵ.</li>
-      <li><b>Prayer</b>: <span class="syr">ܨܠܘܬ</span> without vowels reads ṣlot-: <span class="syr">ܨܠܘܬ݂ܶܟ݂ܝ</span> ṣlotheḵ.</li>
+      <li><b>Waw without a vowel</b> is o between two consonants inside a word (<span class="syr">ܨܠܘܬ݂ܶܟ݂ܝ</span> ṣlotheḵ). It stays w at the start or end of a word and next to <i>a</i>. A Waw with its own vowel is always sounded: <span class="syr">ܪܳܘܰܝܳܐ</span> rowayo, <span class="syr">ܕܰܢܩܰܘܽܘܢ</span> danqawun.</li>
+      <li><b>Final ܝ after a vowelless consonant</b> is silent in a vowelled word: <span class="syr">ܐܶܬ݂ܡܳܠܝ</span> ethmol.</li>
+      <li><b>Eastern u and o signs</b> count as vowels only on ܘ. On other letters they are an ordinary dot below or above: <span class="syr">ܕܰܚܢܳܢܳܟܼ</span> daḥnonoḵ, <span class="syr">ܠܳܗܿ</span> loh.</li>
+      <li><span class="syr">ܠܰܝܬ</span> has a soft Taw, like <span class="syr">ܐܺܝܬ</span>: <span class="syr">ܠܰܝܬܰܘܗ̄ܝ̄</span> laythaw.</li>
       <li><b>Dalath</b> after ܝ with qushaya stays hard d.</li>
     </ol>
   </section>
@@ -149,6 +152,7 @@
     'ܡܕ݂ܺܝܢ݇ܬܳܐ ܐܺܝܬܰܘܗܝ ܥܰܒ݂ܕ' + R + 'ܰܘܗܝ ܡܳܪܝ ܐܰܦܪܶܝܡ',
     'ܐܰܒ݂ܳܐ܂ ܐܰܒ݂ܳܐ܀ܐܠܗܐ ܥܰܠ ܐܰܪܥܳܐ ܠܥܰܡܳܐ ܚܰܝܕ̇ܳܐ ܟܬܒ' + R + 'ܐ ܟܬܒ' + R + 'ܶܐ',
     'ܘܰܨܠܳܝ ܘܰܛܥܳܝ ܐܰܒܽܘܟ̣ܝ ܪܰܒܳܐܝ ܠܗܳܝ ܨܠܳܬ̣ܗ̇ ܕܰܟܪܺܝܗ̇ ܦ̣ܰܢܳܝ ܫܶܐܠܳܬ̣ܗܽܘܢ ܒܥܳܝ ܘܰܒܒܳܥܽܘܬ̣ܶܟ̣ ܘܰܒܥܳܝ ܨܠܘܬ̣ܶܟ̣ܝ̄',
+    'ܕܰܢܩܰܘܽܘܢ ܠܰܝܬܰܘܗ̄ܝ̄ ܕܰܚܢܳܢܳܟܼ ܠܳܗܿ ܐܶܬ݂ܡܳܠܝ ܪܳܘܰܝܳܐ',
   ].join('\n');
 
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));

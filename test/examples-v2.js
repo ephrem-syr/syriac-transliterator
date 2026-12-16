@@ -24,6 +24,12 @@ const WORDS = [
   ['ܥܰܒ݂ܕ̈ܶܐ',"'avde"],
   ['ܒܰܝܬܳܐ','bayto'],
   ['ܣܽܘܪܝܳܐܝܬ','suryoith'],
+  ['ܕܰܢܩܰܘܽܘܢ','danqawun'],
+  ['ܠܰܝܬܰܘܗ̄ܝ̄','laythaw'],
+  ['ܕܰܚܢܳܢܳܟܼ','daḥnonoḵ'],
+  ['ܠܳܗܿ','loh'],
+  ['ܐܶܬ݂ܡܳܠܝ','ethmol'],
+  ['ܪܳܘܰܝܳܐ','rowayo'],
 ];
 let bad = 0;
 for (const [syriac, want] of WORDS) {
