@@ -2,7 +2,10 @@ arabic_rec.onnx and arabic_rec_chars.json
 
 The Arabic text-line recognition model arabic_PP-OCRv5_mobile_rec from PaddleOCR
 (https://github.com/PaddlePaddle/PaddleOCR), as converted to ONNX by PaddlePaddle:
-https://huggingface.co/PaddlePaddle/arabic_PP-OCRv5_mobile_rec_onnx (inference.onnx, unchanged).
+https://huggingface.co/PaddlePaddle/arabic_PP-OCRv5_mobile_rec_onnx (inference.onnx).
+Changed: the weights were fine-tuned on synthetic printed lines (Bible text in Times New Roman and other
+Naskh faces) to read Arabic-Indic numbers, punctuation and the ligatures of printed liturgy books; vowel marks
+and kashida are no longer output. The graph was upgraded to ONNX opset 13.
 arabic_rec_chars.json is the character list from that repository's inference.yml.
 
 Copyright (c) PaddlePaddle Authors. Licensed under the Apache License, Version 2.0:

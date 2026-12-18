@@ -1,24 +1,24 @@
 /* Printed Arabic OCR in the browser, no server.
-   Words: PaddleOCR's Arabic line reader (arabic_PP-OCRv5_mobile_rec, Apache-2.0, models/arabic_rec.onnx) on onnxruntime-web.
-   Numbers: that model loses most Arabic-Indic numbers and brackets, so groups with digits come from Tesseract's
-   Persian model ('fas'), which reads ١٢٣ far better than its Arabic one, and replace what Paddle read at that place.
-   Tesseract also gives back the brackets, quotes and full stops Paddle drops. A word Paddle read that is not in
-   models/arabic_words.txt (every spelling in the Van Dyck Bible, public domain) is swapped for a word one letter away
-   when the model's own probabilities say the picture fits that word nearly as well. Bible references whose chapter or
-   verse does not exist (models/bible_verses.json) are reported in `doubts`, not changed.
-   Runs on WebGPU when the page loads ort.webgpu.min.js and the browser has it (each line then read at three widths),
-   otherwise on one WebAssembly thread (one width).
+   PaddleOCR's Arabic line reader (arabic_PP-OCRv5_mobile_rec, Apache-2.0) fine-tuned for printed liturgy books
+   (models/arabic_rec.onnx, see models/arabic_rec.LICENSE.txt), on onnxruntime-web. It was trained on
+   Bible text rendered in Times New Roman and other Naskh faces with Arabic-Indic references, brackets, quotes,
+   vowel marks and kashida, so it reads words, numbers and punctuation itself: vowel marks and kashida are left out.
+   Bible references whose chapter or verse does not exist (models/bible_verses.json, from the public-domain
+   Van Dyck Bible) are reported in `doubts`, not changed.
+   Runs on WebGPU when the page loads ort.webgpu.min.js and the browser has it, otherwise on one WebAssembly thread.
    Tuned on Madedono pages rendered at 4.2× (lines about 75–125 px tall).
    ArabicOCR.read(canvas, oneLine) → { text, doubts, blocks: [{ paragraphs: [{ lines: [{ bbox, words: [{ text, bbox }] }] }] }] }
-   (the shape tesseract.js gives), words in reading order, right to left. Needs window.ort and window.Tesseract. */
+   (the shape tesseract.js gives), words in reading order, right to left. Needs window.ort.
+   Options kept from the version before fine-tuning (off; they made the fine-tuned reader worse or did nothing):
+   tess (numbers and punctuation from Tesseract's Persian model; needs window.Tesseract), lex (Bible-word correction,
+   models/arabic_words.txt), xs with several widths (the surest read wins), bucket (padded widths for WebGPU). */
 (() => {
 'use strict';
-const MODEL = 'models/arabic_rec.onnx?v=1', CHARS = 'models/arabic_rec_chars.json?v=1';
+const MODEL = 'models/arabic_rec.onnx?v=2', CHARS = 'models/arabic_rec_chars.json?v=1';
 const WORDS = 'models/arabic_words.txt?v=1', VERSES = 'models/bible_verses.json?v=1';   // from the Van Dyck Bible (public domain)
 const H = 48;            // the model's input height
 const XS = 1.0;          // horizontal scale of a line before reading (pixels of a page drawn at 4.2×)
-// xs: widths each line is read at (the surest read wins); with a GPU three cost hardly more than one
-const opts = { xs: null, punct: true, lex: true, delta: 3, refs: true, spaces: false, gap: 8, ep: null, bucket: 0 };   // experiments: several widths (the surest read wins); word gaps from Tesseract
+const opts = { xs: [XS], tess: false, punct: false, lex: false, delta: 3, refs: true, spaces: false, gap: 8, ep: null, bucket: 0 };
 const INK = 160;
 
 let sess = null, chars = null, tess = null, marks = null, lex = null, verses = null;
@@ -27,7 +27,7 @@ function paddle() {
     chars = ['', ...await (await fetch(CHARS)).json(), ' '];          // 0 is the CTC blank, the last one a space
     // vowel marks and kashida count as blank: the booklet drops them, and read as letters they are the commonest mistake
     marks = chars.map((c, i) => /^[\u064B-\u0652\u0670\u0640]$/.test(c) ? i : -1).filter(i => i >= 0);
-    lex = new Set((await (await fetch(WORDS)).text()).split('\n'));
+    if (opts.lex) lex = new Set((await (await fetch(WORDS)).text()).split('\n'));
     verses = await (await fetch(VERSES)).json();
     ort.env.wasm.numThreads = 1;
     // WebGPU where the browser has it and onnxruntime was loaded with it (ort.webgpu.min.js): about four times faster
@@ -36,10 +36,9 @@ function paddle() {
       try {
         if (await navigator.gpu.requestAdapter()) s = await ort.InferenceSession.create(MODEL, { executionProviders: ['webgpu'], logSeverityLevel: 3 });
       } catch (e) { s = null; }
-      if (s) { opts.gpu = true; opts.bucket = opts.bucket || 0.1; opts.xs = opts.xs || [0.9, 1.0, 1.15]; }
+      if (s) opts.gpu = true;
     }
     if (!s) s = await ort.InferenceSession.create(MODEL, { executionProviders: opts.ep || ['wasm'], logSeverityLevel: 3 });
-    opts.xs = opts.xs || [XS];
     return s;   // the model's unused-initializer warnings are noise
   })();
   return sess;
@@ -117,7 +116,7 @@ async function readLine(cv, x0, y0, x1, y1, xs = XS) {
     prev = k;
   }
   let out = em;
-  if (opts.lex) {
+  if (opts.lex && lex) {
     // for weighing words, vowel marks and kashida count as blank (the dictionary has none)
     const f = new Float32Array(v);
     for (let t = 0; t < T; t++) { let m = 0; for (const j of marks) { m += f[t * C + j]; f[t * C + j] = 0; } f[t * C] += m; }
@@ -260,12 +259,12 @@ async function read(cv, oneLine = false) {
   const W = cv.width, Hc = cv.height, g = grey(cv);
   let bands = oneLine ? [[0, Hc]] : cutLines(g, W, Hc);
   // Tesseract reads the whole block in its worker while Paddle reads the lines here
-  const tp = (async () => {
+  const tp = !opts.tess ? Promise.resolve({ data: { blocks: [] } }) : (async () => {
     const t = await tesseract();
     await t.setParameters({ tessedit_pageseg_mode: oneLine ? '7' : '6' });
     return t.recognize(cv, {}, { blocks: true });
   })();
-  await paddle();                                                // also settles opts.xs
+  await paddle();
   const read1 = [];
   for (const [y0, y1] of bands) {
     // the ink's left and right edge
