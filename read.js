@@ -190,7 +190,8 @@ function cutLines(g) {
   g = flat(g);
   let p = rowProfile(g), d = pitch(p);
   if (!d) return { lines: [], tilt: 0, pitch: 0 };
-  if (d > 220) { g = resize(g, Math.round(g.w * 160 / d), Math.round(g.h * 160 / d)); p = rowProfile(g); d = pitch(p) || 160; }
+  let f = 1;   // how much the block was shrunk, to give line positions in the caller's pixels
+  if (d > 220) { f = 160 / d; g = resize(g, Math.round(g.w * f), Math.round(g.h * f)); p = rowProfile(g); d = pitch(p) || 160; }
   const a = tilt(g); g = rotate(g, a); p = rowProfile(g); d = pitch(p) || d;
   const pk = findPeaks(p, { distance: Math.trunc(0.6 * d), height: 0.2 * percentile(p, 98) });
   // the profile peak sits on the baseline; the middle of the letters is about d/5 higher
@@ -232,9 +233,10 @@ function cutLines(g) {
     if (m0 < 0) continue;
     L = crop(L, Math.max(0, m0 - 10), 0, Math.min(L.w, m1 + 10), L.h);
     if (L.h > 110) L = resize(L, Math.trunc(L.w * 110 / L.h), 110);
+    L.y = mid[i] / f;   // middle of the letters, in the block's own pixels
     lines.push(L);
   }
-  return { lines, tilt: a, pitch: d };
+  return { lines, tilt: a, pitch: d / f };
 }
 
 // ---------- reading a line ----------
