@@ -7,3 +7,9 @@ arabic_rec_chars.json is the character list from that repository's inference.yml
 
 Copyright (c) PaddlePaddle Authors. Licensed under the Apache License, Version 2.0:
 https://www.apache.org/licenses/LICENSE-2.0
+
+arabic_words.txt and bible_verses.json
+
+Every spelling (vowel marks removed) and the number of verses in each chapter of the Arabic Van Dyck Bible
+(Smith & Van Dyck, 1865), as published by eBible.org (arb-vd), which marks it Public Domain:
+https://ebible.org/details.php?id=arb-vd
