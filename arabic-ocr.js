@@ -17,7 +17,7 @@ function paddle() {
   if (!sess) sess = (async () => {
     chars = ['', ...await (await fetch(CHARS)).json(), ' '];          // 0 is the CTC blank, the last one a space
     ort.env.wasm.numThreads = 1;
-    return ort.InferenceSession.create(MODEL, { executionProviders: ['wasm'] });
+    return ort.InferenceSession.create(MODEL, { executionProviders: ['wasm'], logSeverityLevel: 3 });   // the model's unused-initializer warnings are noise
   })();
   return sess;
 }
@@ -98,7 +98,11 @@ const FIX = { '\u0669': '٦', '0': '٥', '»': '،', 'ی': 'ي', 'ک': 'ك' };
 '۰۱۲۳۴۵۶۷۸۹'.split('').forEach((c, i) => { FIX[c] = '٠١٢٣٤٥٦٧٨٩'[i]; });
 '123456789'.split('').forEach((c, i) => { FIX[c] = '١٢٣٤٥٦٧٨٩'[i]; });
 function fixToken(t) {
-  t = t.replace(/[\u200E\u200F\u202A-\u202E]/g, '').replace(/./g, c => FIX[c] || c);
+  t = t.replace(/[\u200E\u200F\u202A-\u202E]/g, '');
+  // the full stop after a reference sits left of it and comes out as the Persian zero, which is a dot: "۰۴۳/۱" is "٤٣/١."
+  const stop = t.match(/^([(]?)[۰٠]\.?(?=[0-9\u0660-\u0669\u06F0-\u06F9])/);
+  if (stop) t = stop[1] + t.slice(stop[0].length) + (/[.]$/.test(t) ? '' : '.');
+  t = t.replace(/./g, c => FIX[c] || c);
   const m = t.match(/^([،.؛]*)\)(.*)\(([،.؛]*)$/);      // ")٩٠٣(،" as it comes out of a right-to-left run
   return m ? `(${m[2]})${m[1]}${m[3]}` : t;
 }
@@ -136,7 +140,10 @@ async function read(cv, oneLine = false) {
       }
       const inside = units.filter(u => u.x >= w.bbox.x0 - 2 && u.x <= w.bbox.x1 + 2);
       // a lone Latin digit (not 4 or 0, which are ٤ and ٥) that Paddle saw nothing like is a stretched letter misread
-      if (/^[^0-9\u0660-\u0669\u06F0-\u06F9]*[1-35-9][^0-9\u0660-\u0669\u06F0-\u06F9]*$/.test(w.text) && !/[()\/\-]/.test(w.text) && !inside.some(u => DIG.test(u.ch))) continue;
+      const lone = (w.text.match(/[0-9\u0660-\u0669\u06F0-\u06F9]/g) || []).length === 1 && !/[()\/\-]/.test(w.text) && !inside.some(u => DIG.test(u.ch));
+      if (lone && /[1-35-9]/.test(w.text)) continue;
+      // nor any lone digit where Paddle read letters
+      if (lone && inside.filter(u => /[\u0621-\u064A]/.test(u.ch)).length >= 2) continue;
       units = units.filter(u => !inside.includes(u));
       units.push({ ch: fixToken(w.text), x: (w.bbox.x0 + w.bbox.x1) / 2, tok: true, bbox: w.bbox });
     }
