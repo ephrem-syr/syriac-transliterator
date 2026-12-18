@@ -31,6 +31,10 @@
   header { padding-top: 40px; padding-bottom: 20px; }
   h1 { font-family: "Noto Serif", Georgia, serif; font-weight: 600; font-size: clamp(26px, 4vw, 34px); margin: 0 0 6px; letter-spacing: -.01em; }
   h1 .syr { font-family: "Syr Serto", serif; color: var(--accent); margin-left: .35em; font-weight: 400; }
+  .nav { display: flex; gap: 6px; margin: 0 0 18px; flex-wrap: wrap; }
+  .nav a { font-size: 13.5px; font-weight: 500; text-decoration: none; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 5px 14px; transition: border-color .15s, color .15s; }
+  .nav a:hover { color: var(--text); border-color: var(--accent); }
+  .nav a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
   .lede { margin: 0; color: var(--muted); max-width: 72ch; }
   a { color: var(--accent); }
 
@@ -89,8 +93,9 @@
 </head>
 <body>
   <header>
+    <nav class="nav" aria-label="Tools"><a href="index.html">Transliterate</a><a href="read.html" aria-current="page">Read a page (OCR)</a></nav>
     <h1>Read a Serto page <span class="syr" aria-hidden="true">ܩܪܝܢܐ</span></h1>
-    <p class="lede">Open a scan, photo or PDF page of printed Serto. Drag a box around the Syriac text, then press <b>Read</b>. Everything runs in your browser; your page is never uploaded. <a href="index.html">Back to the transliterator</a></p>
+    <p class="lede">Open a scan, photo or PDF page of printed Serto. Drag a box around the Syriac text, then press <b>Read</b>. Everything runs in your browser; your page is never uploaded.</p>
   </header>
 
   <div class="toolbar">
