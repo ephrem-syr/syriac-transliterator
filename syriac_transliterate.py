@@ -39,6 +39,10 @@ Changes from the earlier rules (v1):
     vowel it is always sounded: ܪܳܘܰܝܳܐ rowayo, ܕܰܢܩܰܘܽܘܢ danqawun.
 15. The Eastern u (U+073C) and o (U+073F) signs are vowels only on ܘ. On other
     letters they are a dot below (rukkakha) / above: ܕܰܚܢܳܢܳܟܼ daḥnonoḵ, ܠܳܗܿ loh.
+16. ܓ ܕ ܟ ܦ ܬ without a dot are soft after a vowel, as if rukkakha were
+    written: ܐܰܟܡܳܐ aḵmo, ܠܳܟ loḵ, ܣܶܕܪܳܐ seḏro, ܦܰܓܪܳܐ faġro. ܒ is not.
+17. Some stems have a doubled letter that stays hard (HARD_STEMS):
+    ܩܰܕܺܝܫܳܐ qadišo, ܚܰܟܺܝܡܳܐ ḥakimo, ܫܰܕܰܪ šadar.
 """
 
 import sys, os, re, unicodedata
@@ -120,6 +124,17 @@ LAMADH = '\u0720'
 # Letters softened by the after-a-vowel rule. Western Syriac usually keeps ܒ hard
 # unless it is marked; an Eastern reading would add ܒ here.
 SOFT_AFTER_VOWEL = {'\u0713', DALATH, KAPH, PE, TAW}
+# 17. Stems with a letter doubled in speech, which stays hard after a vowel:
+# (letters of the stem, position of the hard letter); matched anywhere in a word.
+HARD_STEMS = [
+    ('\u0729\u0715\u071D\u072B', 1),  # ܩܕܝܫ qadišo, qadišto, qadiš
+    ('\u071A\u071F\u071D\u0721', 1),  # ܚܟܝܡ ḥakimo
+    ('\u0719\u0715\u071D\u0729', 1),  # ܙܕܝܩ zadiqe
+    ('\u072B\u0715\u072A', 1),        # ܫܕܪ šadar (paʿʿel)
+    ('\u0725\u0715\u072A', 1),        # ܥܕܪ ʿadar
+    ('\u0717\u0715\u072A', 1),        # ܗܕܪ mhadar
+    ('\u0722\u0713\u0722', 1),        # ܢܓܢ nagen
+]
 NOT_VOWELS = {QUSHAYA, DOT_BELOW, RUKKAKHA, SEYAME}
 SYRIAC_PUNCT = {chr(c) for c in range(0x0700, 0x070E)}
 CAP_PUNCT  = {'.', ':', '\u0700', '\u0702', '\u0703'}
@@ -230,6 +245,14 @@ def prepare_word(w):
     if (L >= 3 and not seyame and any(vm(t) for t in w) and last[1] == YODH and bare(last)
             and bare(prev) and prev[1] not in (ALAPH, WAW, YODH)):
         silence(last)
+    # 17. stems with a doubled letter: mark it hard
+    bases = ''.join(t[1] for t in w)
+    for stem, pos in HARD_STEMS:
+        i = bases.find(stem)
+        while i >= 0:
+            t = w[i + pos]
+            if RUKKAKHA not in t[2] and QUSHAYA not in t[2]: t[2].append(QUSHAYA)
+            i = bases.find(stem, i + 1)
     # 13. ܠܰܝܬ is ܠܳܐ + ܐܺܝܬ, so its Taw is soft although it follows ay
     for i in range(min(3, L - 2)):
         taw = w[i+2]
@@ -373,8 +396,10 @@ def transliterate_tokens(tokens):
         # ── AIN ──────────────────────────────────────────────────────────────
         if base == AIN: return "'" + vowel
 
-        soft = RUKKAKHA in diac_set and not preceded_by_word_initial_waw(idx)
         hard = QUSHAYA in diac_set
+        # 16. ܓ ܕ ܟ ܦ ܬ without a dot are soft after a vowel (ܒ is not: Western usage)
+        soft = ((RUKKAKHA in diac_set or (not hard and base in SOFT_AFTER_VOWEL and ends_in_vowel(word_out)))
+                and not preceded_by_word_initial_waw(idx))
 
         # ── DALATH: preceded by Yodh → soft ḏ, unless marked hard ────────────
         if base == DALATH:

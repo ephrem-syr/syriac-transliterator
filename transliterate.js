@@ -32,6 +32,10 @@
  *     vowel it is always sounded: ܪܳܘܰܝܳܐ rowayo, ܕܰܢܩܰܘܽܘܢ danqawun.
  * 15. The Eastern u (U+073C) and o (U+073F) signs are vowels only on ܘ. On other
  *     letters they are a dot below (rukkakha) / above: ܕܰܚܢܳܢܳܟܼ daḥnonoḵ, ܠܳܗܿ loh.
+ * 16. ܓ ܕ ܟ ܦ ܬ without a dot are soft after a vowel, as if rukkakha were
+ *     written: ܐܰܟܡܳܐ aḵmo, ܠܳܟ loḵ, ܣܶܕܪܳܐ seḏro, ܦܰܓܪܳܐ faġro. ܒ is not.
+ * 17. Some stems have a doubled letter that stays hard (HARD_STEMS):
+ *     ܩܰܕܺܝܫܳܐ qadišo, ܚܰܟܺܝܡܳܐ ḥakimo, ܫܰܕܰܪ šadar.
  *
  * Works in the browser (window.SyriacTransliterate) and in Node (module.exports).
  */
@@ -118,6 +122,17 @@
   // Letters softened by the after-a-vowel rule. Western Syriac usually keeps ܒ
   // hard unless it is marked; an Eastern reading would add ܒ here.
   const SOFT_AFTER_VOWEL = new Set(['ܓ', 'ܕ', 'ܟ', 'ܦ', 'ܬ']);
+  // 17. Words whose letter is doubled in speech, so it stays hard after a vowel:
+  // [letters of the stem, position of the hard letter]. Matched anywhere in a word, so prefixes and endings are covered.
+  const HARD_STEMS = [
+    ['ܩܕܝܫ', 1], // qadišo, qadišto, qadiš
+    ['ܚܟܝܡ', 1], // ḥakimo
+    ['ܙܕܝܩ', 1], // zadiqe
+    ['ܫܕܪ', 1],  // šadar (paʿʿel)
+    ['ܥܕܪ', 1],  // ʿadar
+    ['ܗܕܪ', 1],  // mhadar
+    ['ܢܓܢ', 1],  // nagen
+  ];
   const SYRIAC_PUNCT = ['܀', '܁', '܂', '܃', '܄', '܅', '܆', '܇', '܈', '܉', '܊', '܋', '܌', '܍'];
 
   const WORD_BOUNDARIES = new Set([' ', '\n', '\t', '\r', '.', ',', ':', ';', '!', '?', '(', ')', ']', '[', ...SYRIAC_PUNCT]);
@@ -231,6 +246,14 @@
         // 12. in a vowelled word, final ܝ after a vowelless consonant is silent: ܐܶܬ݂ܡܳܠܝ (not ܒܢ̈ܝ)
         if (L >= 3 && !seyame.length && w.some(vm) && w[L - 1].base === YODH && bare(w[L - 1]) &&
           bare(w[L - 2]) && ![ALAPH, WAW, YODH].includes(w[L - 2].base)) silence(w[L - 1]);
+        // 17. stems with a doubled letter: mark it hard
+        const bases = w.map((t) => t.base).join('');
+        for (const [stem, pos] of HARD_STEMS) {
+          for (let i = bases.indexOf(stem); i >= 0; i = bases.indexOf(stem, i + 1)) {
+            const t = w[i + pos];
+            if (!t.diacs.includes(RUKKAKHA) && !t.diacs.includes(QUSHAYA)) t.diacs.push(QUSHAYA);
+          }
+        }
         // 13. ܠܰܝܬ is ܠܳܐ + ܐܺܝܬ, so its Taw is soft although it follows ay
         for (let i = 0; i + 2 < L && i <= 2; i++) {
           if (w[i].base === 'ܠ' && PTHAHA_MARKS.has(vm(w[i])) && w[i + 1].base === YODH && bare(w[i + 1]) &&
@@ -424,7 +447,9 @@
       // ── AIN ──────────────────────────────────────────────────────────────
       if (base === AIN) { result.push(cap("'" + vowel)); return; }
 
-      const soft = diacSet.has(RUKKAKHA) && !precededByWordInitialWaw(idx);
+      // 16. ܓ ܕ ܟ ܦ ܬ without a dot are soft after a vowel (ܒ is not: Western usage)
+      const soft = (diacSet.has(RUKKAKHA) || (!diacSet.has(QUSHAYA) && SOFT_AFTER_VOWEL.has(base) && /[aeiou]$/i.test(wordOut))) &&
+        !precededByWordInitialWaw(idx);
       const hard = diacSet.has(QUSHAYA);
 
       // ── DALATH: preceded by Yodh → soft ḏ, unless marked hard ────────────
@@ -561,8 +586,8 @@
         // "wu": a Waw carrying Esasa reads as plain "u", so write consonantal
         // Waw first, then Waw + Esasa for the vowel.
         if (u.c === 'w' && next && next.v === 'u') { out += WAW + WAW + ESASA; i++; continue; }
-        // unmarked Taw after a vowel reads th, so a hard t there needs qushaya
-        out += (u.c === 't' && i > 0 && units[i - 1].v) ? TAW + QUSHAYA : L2S_CONS[u.c];
+        // unmarked ܓ ܕ ܟ ܬ after a vowel read soft, so a hard one there needs qushaya
+        out += ('tdgk'.includes(u.c) && i > 0 && units[i - 1].v) ? L2S_CONS[u.c] + QUSHAYA : L2S_CONS[u.c];
         if (next && next.v) { out += vowelSign(next.v, i + 1 === units.length - 1); i++; }
         continue;
       }

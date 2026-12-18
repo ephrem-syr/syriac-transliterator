@@ -1,0 +1,48 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Serto line correction</title>
+<style>
+@font-face{font-family:Serto;src:url(data:font/otf;base64,__FONT__)}
+*{box-sizing:border-box}body{margin:0;background:#f4f2ee;color:#222;font:15px system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #ccc;padding:10px 16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:1000px;margin:0 auto}
+button,select{font:inherit;padding:5px 11px;border:1px solid #aaa;border-radius:6px;background:#fff;color:#222;cursor:pointer}
+button:hover{background:#eee}#pal{margin-top:8px;direction:rtl}#pal button{font:30px/1.6 Serto;min-width:44px;padding:0 6px}
+main{max-width:1000px;margin:16px auto;padding:0 16px}h2{font-size:18px;margin:28px 0 8px}
+.l{background:#fff;border:1px solid #ddd;border-left:6px solid #d9a441;border-radius:8px;padding:12px;margin-bottom:14px;scroll-margin-top:190px}
+.l.ok{border-left-color:#3a8f5c}.l.skip{border-left-color:#999;opacity:.6}
+.l img{display:block;max-width:100%;max-height:110px;margin:0 0 8px auto}
+.l input{width:100%;font:34px/1.9 Serto;direction:rtl;padding:0 10px;border:1px solid #bbb;border-radius:6px;background:#fff;color:#111}
+.l input:focus{outline:2px solid #3b6fb5}.act{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}.act small{color:#666}
+.alt bdi{font:24px/1.5 Serto}.alt{padding:0 10px}#n{font-weight:600;margin-right:auto}#msg{color:#a33}
+</style></head><body><header><div class="row"><span id="n"></span><span id="msg" role="status"></span>
+<select id="f" aria-label="Show"><option value="all">All lines</option><option value="open">Only unchecked</option></select>
+<button id="next">Next unchecked</button><button id="save">Save to file</button><button id="load">Load file</button><input id="file" type="file" accept=".json" hidden></div>
+<div class="row" id="pal"></div></header><main id="m"></main>
+<script>
+const L=__LINES__,K='serto-review-1',$=i=>document.getElementById(i);let S={},cur=null;
+try{S=JSON.parse(localStorage.getItem(K))||{}}catch(e){}
+for(const v of Object.values(S))if(typeof v.text==='string')v.text=v.text.replace(/\u0742/g,'\u0323');
+const st=l=>S[l.id]||{text:l.draft,state:'open'};
+function put(l,o){S[l.id]={...st(l),...o};try{localStorage.setItem(K,JSON.stringify(S));$('msg').textContent=''}catch(e){$('msg').textContent='Not saved in the browser. Use "Save to file".'}paint(l)}
+function paint(l){const s=st(l);l.el.className='l '+s.state;if(l.inp.value!==s.text)l.inp.value=s.text;l.ok.textContent=s.state==='ok'?'✓ Checked (undo)':'Text is right (Enter)';l.sk.textContent=s.state==='skip'?'Unusable (undo)':'Unusable';
+ l.el.hidden=$('f').value==='open'&&s.state!=='open'&&document.activeElement!==l.inp;count()}
+function count(){const c=x=>L.filter(l=>st(l).state===x).length;$('n').textContent=`${c('ok')} of ${L.length} checked, ${c('skip')} unusable, ${c('open')} left`}
+function next(l){const i=l?L.indexOf(l):-1,n=[...L.slice(i+1),...L.slice(0,i+1)].find(x=>st(x).state==='open');if(n){n.el.hidden=false;n.inp.focus({preventScroll:true});n.el.scrollIntoView({block:'start'})}}
+const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};let book='';
+for(const l of L){if(l.book!==book){book=l.book;$('m').append(E('h2','',`${book} (${L.filter(x=>x.book===book).length} lines)`))}
+ l.el=E('div');const im=E('img');im.src=l.img;im.alt='Line '+l.id;l.inp=E('input');l.inp.lang='syr';l.inp.spellcheck=false;l.inp.setAttribute('aria-label','Text of '+l.id);
+ const a=E('div','act');l.ok=E('button');l.sk=E('button');const re=E('button','','Back to draft');a.append(l.ok,l.sk,re);
+ for(const [x,y] of l.alt){const b=E('button','alt');const p=E('bdi','',x||'–'),q=E('bdi','',y||'–');b.append(p,' or ',q,' ?');b.title='Doubtful: click to swap';b.onclick=()=>{const t=l.inp.value;if(x&&t.includes(x))put(l,{text:t.replace(x,()=>y).replace(/ +/g,' ').trim(),state:'open'});else if(y&&t.includes(y))put(l,{text:t.replace(y,()=>x).replace(/ +/g,' ').trim(),state:'open'})};if(x&&y)a.append(b)}
+ a.append(E('small','',l.id));l.el.append(im,l.inp,a);$('m').append(l.el);
+ l.inp.oninput=()=>put(l,{text:l.inp.value,state:'open'});l.inp.onfocus=()=>cur=l;
+ l.inp.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();put(l,{state:'ok'});next(l)}};
+ l.ok.onclick=()=>{const was=st(l).state==='ok';put(l,{state:was?'open':'ok'});if(!was)next(l)};l.sk.onclick=()=>put(l,{state:st(l).state==='skip'?'open':'skip'});re.onclick=()=>put(l,{text:l.draft,state:'open'})}
+L.forEach(paint);
+for(const c of ['ܰ','ܳ','ܶ','ܺ','ܽ','ܱ','ܴ','ܷ','ܻ','ܾ','̈','̇','̣','݁','̄','̱','̥','̊','ـ','.',':','܁','܂','܃','܀','♱','♰','ܞ','(',')']){const mark=/\p{M}/u.test(c),b=E('button','',mark?'ܒ'+c:c);b.title='U+'+c.codePointAt(0).toString(16).toUpperCase().padStart(4,'0');
+ b.onmousedown=e=>e.preventDefault();b.onclick=()=>{if(!cur)return;const i=cur.inp;i.focus();i.setRangeText(c,i.selectionStart,i.selectionEnd,'end');put(cur,{text:i.value,state:'open'})};$('pal').append(b)}
+$('f').onchange=()=>L.forEach(paint);$('next').onclick=()=>next(cur);
+$('save').onclick=()=>{const o={};for(const l of L)o[l.id]=st(l);const a=E('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,1)],{type:'application/json'}));a.download='serto-corrections.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let o;try{o=JSON.parse(await f.text())}catch(x){}
+ const ids=o?L.filter(l=>o[l.id]&&typeof o[l.id].text==='string'&&['ok','skip','open'].includes(o[l.id].state)):[];if(!ids.length){$('msg').textContent='That file holds no corrections.';return}
+ if(Object.keys(S).length&&!confirm('Replace the corrections on this page with the ones in the file?'))return;for(const l of ids)put(l,{text:o[l.id].text.replace(/\u0742/g,'\u0323'),state:o[l.id].state});$('msg').textContent=ids.length+' lines loaded.'};
+</script></body></html>

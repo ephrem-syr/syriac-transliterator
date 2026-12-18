@@ -133,13 +133,14 @@
       <li><b>Final ܝ after a vowelless consonant</b> is silent in a vowelled word: <span class="syr">ܐܶܬ݂ܡܳܠܝ</span> ethmol.</li>
       <li><b>Eastern u and o signs</b> count as vowels only on ܘ. On other letters they are an ordinary dot below or above: <span class="syr">ܕܰܚܢܳܢܳܟܼ</span> daḥnonoḵ, <span class="syr">ܠܳܗܿ</span> loh.</li>
       <li><span class="syr">ܠܰܝܬ</span> has a soft Taw, like <span class="syr">ܐܺܝܬ</span>: <span class="syr">ܠܰܝܬܰܘܗ̄ܝ̄</span> laythaw.</li>
+      <li><b>Softening without a dot</b>: ܓ ܕ ܟ ܦ ܬ after a vowel are soft even when no dot is written: <span class="syr">ܐܰܟܡܳܐ</span> aḵmo, <span class="syr">ܠܳܟ</span> loḵ, <span class="syr">ܣܶܕܪܳܐ</span> seḏro, <span class="syr">ܦܰܓܪܳܐ</span> faġro. ܒ is not softened. A few stems with a doubled letter stay hard: <span class="syr">ܩܰܕܺܝܫܳܐ</span> qadišo, <span class="syr">ܚܰܟܺܝܡܳܐ</span> ḥakimo, <span class="syr">ܙܰܕܺܝ̈ܩܶܐ</span> zadiqe, <span class="syr">ܫܰܕܰܪ</span> šadar, <span class="syr">ܡܗܰܕܰܪ</span> mhadar, <span class="syr">ܢܰܓܶܢ</span> nagen.</li>
       <li><b>Dalath</b> after ܝ with qushaya stays hard d.</li>
     </ol>
   </section>
 </div>
 
-<script src="transliterate-v1.js?v=2"></script>
-<script src="transliterate.js?v=2"></script>
+<script src="transliterate-v1.js?v=3"></script>
+<script src="transliterate.js?v=3"></script>
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -153,6 +154,7 @@
     'ܐܰܒ݂ܳܐ܂ ܐܰܒ݂ܳܐ܀ܐܠܗܐ ܥܰܠ ܐܰܪܥܳܐ ܠܥܰܡܳܐ ܚܰܝܕ̇ܳܐ ܟܬܒ' + R + 'ܐ ܟܬܒ' + R + 'ܶܐ',
     'ܘܰܨܠܳܝ ܘܰܛܥܳܝ ܐܰܒܽܘܟ̣ܝ ܪܰܒܳܐܝ ܠܗܳܝ ܨܠܳܬ̣ܗ̇ ܕܰܟܪܺܝܗ̇ ܦ̣ܰܢܳܝ ܫܶܐܠܳܬ̣ܗܽܘܢ ܒܥܳܝ ܘܰܒܒܳܥܽܘܬ̣ܶܟ̣ ܘܰܒܥܳܝ ܨܠܘܬ̣ܶܟ̣ܝ̄',
     'ܕܰܢܩܰܘܽܘܢ ܠܰܝܬܰܘܗ̄ܝ̄ ܕܰܚܢܳܢܳܟܼ ܠܳܗܿ ܐܶܬ݂ܡܳܠܝ ܪܳܘܰܝܳܐ',
+    'ܐܰܟܡܳܐ ܠܳܟ ܣܶܕܪܳܐ ܦܰܓܪܳܐ ܡܒܰܪܰܟ ܩܰܕܺܝܫܳܐ ܚܰܟܺܝܡܳܐ ܘܫܰܕܰܪ ܢܰܓܶܢ',
   ].join('\n');
 
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));

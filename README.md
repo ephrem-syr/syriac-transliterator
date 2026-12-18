@@ -20,4 +20,4 @@ Latin → Syriac produces a phonetic pointed spelling (word-initial vowels on Al
 
 When you change the rules in the Python script, make the same change in `transliterate.js` and run the parity test.
 
-The pages load the scripts as `transliterate.js?v=2`. Raise the number in `index.html` and `compare.html` whenever the rules change, so browsers do not keep using an old copy.
+The pages load the scripts as `transliterate.js?v=3`. Raise the number in `index.html` and `compare.html` whenever the rules change, so browsers do not keep using an old copy.
