@@ -231,7 +231,7 @@
 <body>
   <header>
     <h1>Syriac Transliterator <span class="syr" aria-hidden="true">ܣܘܪܝܝܐ</span></h1>
-    <p class="lede">Convert pointed Syriac to Latin letters and back (Western reading tradition). Paste text or drop a <code>.txt</code> file. Everything runs in your browser; your text is never uploaded.</p>
+    <p class="lede">Convert pointed Syriac to Latin letters and back (Western reading tradition). Paste text or drop a <code>.txt</code> file. Everything runs in your browser; your text is never uploaded. Have a printed page? <a href="read.html" style="color:var(--accent)">Read a Serto page from a scan or PDF</a>.</p>
   </header>
 
   <div class="toolbar">
@@ -468,6 +468,11 @@
   setScript(serto);
 
   try { const saved = localStorage.getItem('syr-dir'); if (saved in MODES) mode = saved; } catch {}
+  // text sent from the page reader (read.html)
+  try {
+    const t = localStorage.getItem('syr-from-ocr');
+    if (t !== null) { localStorage.removeItem('syr-from-ocr'); mode = 's2l'; input.value = t; sourceName = null; }
+  } catch {}
   applyMode();
   run();
 })();

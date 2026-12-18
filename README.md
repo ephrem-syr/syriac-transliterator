@@ -9,6 +9,8 @@ Live: https://ephrem-syr.github.io/syriac-transliterator/
 - `transliterate.js` – JavaScript port of `syriac_transliterate.py` (used by the page)
 - `syriac_transliterate.py` – command-line script with the same rules: `python syriac_transliterate.py input.txt [output.txt]`
 - `compare.html` – compares the old and new reading rules; `transliterate-v1.js` holds the old rules for it
+- `read.html`, `read.js` – reads printed Serto from an image or PDF page in the browser: finds the lines (as `ocr/cut_review.py`) and reads them with the OCR models; the text can be sent on to the transliterator
+- `models/` – the two OCR models as ONNX (`serto_ocr` for scans, `serto_ocr_signs` keeping every sign) and their sign lists in `labels.json`; made from `ocr/*.mlmodel` with `cd ocr && .venv/bin/python export_web.py`. Raise `?v=1` in `read.js` when they change
 - `test/examples.js` – words whose reading has been agreed: `node test/examples.js`
 - `test/parity.js` – checks the JS port matches the Python script: `node test/parity.js`
 - `test/roundtrip.js` – checks Latin → Syriac → Latin gives back the same Latin: `node test/roundtrip.js`
