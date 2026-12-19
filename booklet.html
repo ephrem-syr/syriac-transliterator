@@ -123,7 +123,7 @@
           <fieldset><legend>Hymns show</legend>
             <label class="chk"><input type="checkbox" id="o-lat" checked> Latin transliteration</label>
             <label class="chk"><input type="checkbox" id="o-syr"> Syriac (Serto)</label>
-            <label class="chk"><input type="checkbox" id="o-en"> English translation</label>
+            <label class="chk"><input type="checkbox" id="o-en"> Translation</label>
           </fieldset>
           <fieldset><legend>Also include</legend>
             <label class="chk"><input type="checkbox" id="o-intro" checked> Introduction and closing notes, with references</label>
@@ -133,6 +133,10 @@
           </fieldset>
           <fieldset><legend>Booklet</legend>
             <label class="row" style="font-size:14px">Title <input type="text" id="o-title" style="flex:1;min-width:180px"></label>
+            <label class="row" style="font-size:14px">Text in <select id="o-lang" style="flex:1;min-width:180px">
+              <option value="tr">Translation (Arabic where there is none)</option>
+              <option value="ar">Original Arabic</option>
+              <option value="both">Arabic and translation</option></select></label>
             <label class="row" style="font-size:14px">Text size <input type="number" id="o-size" min="7" max="14" step="0.5" value="10"> pt</label>
             <label class="chk" id="w-cols"><input type="checkbox" id="o-cols" checked> Hymns in two columns</label>
             <label class="chk" id="w-key"><input type="checkbox" id="o-key" checked> Key to the Latin signs on the last page</label>
@@ -163,8 +167,8 @@
         <iframe id="pv" title="Booklet preview"></iframe>
         <div class="side">
           <p class="muted" style="margin:0">The preview shows the first A5 page; scroll inside it to see the rest. Page breaks appear in the print window.</p>
-          <div class="row"><button class="primary" id="print">Print / save A5 PDF</button><button id="word">Download for Word</button></div>
-          <p class="muted" style="margin:0">The Word file has the same A5 pages, text and footnotes, with the hymns in tables, so you can change things offline. For the Syriac to show, the Serto Mardin font must be installed on that computer (<a href="fonts/SertoMardin.otf" download>download it here</a>).</p>
+          <div class="row"><button class="primary" id="print">Print / save A5 PDF</button><button id="docx">Download .docx</button><button id="word">Download .doc</button></div>
+          <p class="muted" style="margin:0">The Word files have the same A5 pages, text and footnotes, with the hymns in tables, so you can change things offline. <b>.docx</b> opens in Word, Pages, LibreOffice and Google Docs. <b>.doc</b> is a web page that Word opens and shows closest to the preview; other programs may lose the layout. For the Syriac to show, the Serto Mardin font must be installed on that computer (<a href="fonts/SertoMardin.otf" download>download it here</a>).</p>
           <p class="muted" style="margin:0">In the print window choose <b>Save as PDF</b>, paper size A5, margins Default, and turn off headers and footers.</p>
           <div class="row"><label class="btn">Make folded A4 from the A5 PDF<input type="file" id="a5" accept=".pdf,application/pdf"></label></div>
           <p class="muted" style="margin:0">This puts two A5 pages on each side of an A4 sheet in booklet order. Print it double-sided, flipping on the short edge, fold the stack in the middle and staple.</p>
@@ -230,7 +234,7 @@ $('readbtn').onclick = async () => {
 };
 window.bookletDoc = () => doc;   // for checking from the console
 function status(id, t, err) { $(id).textContent = t; $(id).classList.toggle('error', !!err); }
-function defaults() { return { lat: true, syr: false, en: false, intro: true, read: true, rub: true, hnotes: false, size: 10, cols: true, key: true }; }
+function defaults() { return { lat: true, syr: false, en: false, intro: true, read: true, rub: true, hnotes: false, size: 10, cols: true, key: true, lang: 'tr' }; }
 
 // ---------- projects ----------
 $('save').onclick = () => {
@@ -287,7 +291,8 @@ function noteUsed(n) {
   return doc.items.some(it => it.kind !== 'note' && inc(it) && (it.notes || []).includes(n.n) && noteWanted(it)) || n.include === true;
 }
 function noteWanted(it) { const o = doc.opts; return it.sec !== 'body' ? o.intro : (it.kind === 'para' ? o.read : o.hnotes); }
-const needsEnglish = it => inc(it) && it.ar && it.ar.trim() && (it.kind !== 'stanza' || doc.opts.en);
+// the translation is kept when the booklet shows the original Arabic, so switching back costs nothing
+const needsEnglish = it => doc.opts.lang !== 'ar' && inc(it) && it.ar && it.ar.trim() && (it.kind !== 'stanza' || doc.opts.en);
 
 // ---------- Latin ----------
 const HALLEL = /ܗ̄ܘܗ̄/g;
@@ -314,7 +319,7 @@ function start() {
   openStep(document.querySelector('.step'), false); openStep($('check'), false);
   const o = doc.opts;
   $('o-lat').checked = o.lat; $('o-syr').checked = o.syr; $('o-en').checked = o.en; $('o-intro').checked = o.intro; $('o-read').checked = o.read;
-  $('o-rub').checked = o.rub; $('o-hnotes').checked = o.hnotes; $('o-size').value = o.size; $('o-cols').checked = o.cols; $('o-key').checked = o.key;
+  $('o-rub').checked = o.rub; $('o-hnotes').checked = o.hnotes; $('o-size').value = o.size; $('o-lang').value = o.lang; $('o-cols').checked = o.cols; $('o-key').checked = o.key;
   const t = doc.items.find(i => i.kind === 'title');
   $('o-title').value = doc.title || (t && (t.en || '')) || '';
   $('o-title').placeholder = t ? 'English title (book: ' + t.ar + ')' : 'Booklet title';
@@ -329,6 +334,7 @@ function showOpts() {
 }
 for (const [id, k] of [['o-lat', 'lat'], ['o-syr', 'syr'], ['o-en', 'en'], ['o-intro', 'intro'], ['o-read', 'read'], ['o-rub', 'rub'], ['o-hnotes', 'hnotes'], ['o-cols', 'cols'], ['o-key', 'key']])
   $(id).onchange = () => { doc.opts[k] = $(id).checked; showOpts(); renderItems(); renderChunks(); preview(); autosave(); };
+$('o-lang').onchange = () => { doc.opts.lang = $('o-lang').value; renderItems(); renderChunks(); preview(); autosave(); };
 $('o-size').onchange = () => { doc.opts.size = +$('o-size').value || 10; preview(); autosave(); };
 $('o-title').oninput = () => { doc.title = $('o-title').value; preview(); autosave(); };
 
@@ -465,15 +471,24 @@ function bookletHTML(word = false) {
   const withRefs = (it, t) => esc(t).replace(/\s*\{(\d+)\}/g, (_, n) => ref(it, +n));
   const tidyEn = t => (t || '').replace(/\(\s*[0-9٠-٩]?\s*\)/g, '').replace(/\s{2,}/g, ' ').trim();
   const cols = ['lat', 'en', 'syr'].filter(k => o[k]);
+  // the texts of a piece as [text, isArabic], by the "Text in" choice
+  const texts = it => {
+    if (!it) return [];
+    const en = tidyEn(it.en), ar = syrInline(it.ar).trim();
+    const out = o.lang === 'ar' ? [[ar, true]] : o.lang === 'both' ? [[ar, true], [en, false]] : [[en || ar, !en]];
+    return out.filter(([t]) => t);
+  };
   let h = '', sec = null, num = 0, pendingNotes = [];
   const flushNotes = () => {
     const ns = notesOrder.filter(n => !pendingNotes.includes(n) && !flushNotes.done.has(n));
     if (!ns.length) return '';
     ns.forEach(n => flushNotes.done.add(n));
-    return `<div class="notes">${ns.map(n => { const it = doc.items.find(i => i.kind === 'note' && i.n === n); const t = it ? (it.en || it.ar) : ''; return `<p><sup>${noteNo.get(n)}</sup> ${esc(tidyEn(it && !it.en ? syrInline(t) : t))}</p>`; }).join('')}</div>`;
+    return `<div class="notes">${ns.map(n => { const it = doc.items.find(i => i.kind === 'note' && i.n === n);
+      return texts(it).map(([t, ar], k) => `<p${ar ? ' dir="rtl" lang="ar"' : ''}>${k ? '' : `<sup>${noteNo.get(n)}</sup> `}${esc(tidyEn(t))}</p>`).join(''); }).join('')}</div>`;
   };
   flushNotes.done = new Set();
-  const title = doc.title || (items.find(i => i.kind === 'title') || {}).en || (items.find(i => i.kind === 'title') || {}).ar || 'Booklet';
+  const tItem = items.find(i => i.kind === 'title') || {};
+  const title = doc.title || (o.lang === 'ar' ? tItem.ar || tItem.en : tItem.en || tItem.ar) || 'Booklet';
   h += `<h1>${esc(title)}</h1>`;
   // stanzas are gathered per run of hymns: a grid in the booklet, a table in Word (which has no grid)
   let group = null;
@@ -494,24 +509,27 @@ function bookletHTML(word = false) {
     if (it.kind === 'stanza') {
       open();
       const lat = stanzaLatin(it), end = it.ended ? ' <span class="end">❖</span>' : '', cross = it.cross ? '<span class="cross">✠</span> ' : '';
-      const cells = { lat: `<div class="lat">${cross}${lat}${end}</div>`, en: `<div class="en">${cross}${withRefs(it, tidyEn(it.en) || '')}${end}</div>`, syr: `<div class="syr" lang="syc" dir="rtl">${esc(it.syr.join(' '))}</div>` };
+      const cells = { lat: `<div class="lat">${cross}${lat}${end}</div>`, en: (o.lang === 'tr' ? [[tidyEn(it.en), false]] : texts(it)).map(([t, ar]) => `<div class="en"${ar ? ' dir="rtl" lang="ar"' : ''}>${cross}${withRefs(it, t || '')}${end}</div>`).join(''), syr: `<div class="syr" lang="syc" dir="rtl">${esc(it.syr.join(' '))}</div>` };
       group.push(cols.map(c => cells[c]));
       continue;
     }
     close();
-    const en = tidyEn(it.en), txt = en || syrInline(it.ar), isAr = !en;
+    const tx = texts(it);
     if (it.kind === 'heading') {
       // number the sections of the rite; a heading followed straight by another heading is a heading over them, not numbered
       const next = flow[flow.indexOf(it) + 1];
       const label = it.sec === 'body' && !(next && next.kind === 'heading') ? `${++num}- ` : '';
       const words = /⟦/.test(it.ar) ? [] : (it.syr || []).map(s => latin(s)).filter(Boolean);
-      h += `<h2 class="${it.sec}">${label}${isAr ? `<span dir="rtl" lang="ar">${withRefs(it, txt)}</span>` : withRefs(it, txt)}${words.length ? ` <span class="sw">(${words.join(', ')})</span>` : ''}</h2>`;
-    } else if (it.kind === 'rubric') h += `<p class="rubric"${isAr ? ' dir="rtl" lang="ar"' : ''}>${withRefs(it, txt)}</p>`;
-    else if (it.kind === 'para') h += `<p class="para ${it.sec}"${isAr ? ' dir="rtl" lang="ar"' : ''}>${withRefs(it, txt)}</p>`;
+      h += `<h2 class="${it.sec}">${label}${tx.map(([t, ar]) => ar ? `<span dir="rtl" lang="ar">${withRefs(it, t)}</span>` : withRefs(it, t)).join('<br>')}${words.length ? ` <span class="sw">(${words.join(', ')})</span>` : ''}</h2>`;
+    } else if (it.kind === 'rubric' || it.kind === 'para') {
+      const cls = it.kind === 'rubric' ? 'rubric' : `para ${it.sec}`;
+      for (const [t, ar] of tx) h += `<p class="${cls}"${ar ? ' dir="rtl" lang="ar"' : ''}>${withRefs(it, t)}</p>`;
+    }
   }
   close(); h += flushNotes();
   if (o.key && o.lat) h += `<div class="key">${KEY.map(([l, s]) => `${l} = <span class="syr">${s}</span>`).join('&ensp; ')}</div>`;
   const sz = o.size;
+  if (word === 'parts') return { h, sz, title };
   if (word) return wordDoc(h, sz, title);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><base href="${location.href.replace(/[^/]*$/, '')}">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,600;1,400&family=Noto+Serif:ital@0;1&family=Noto+Naskh+Arabic&display=swap" rel="stylesheet">
@@ -575,8 +593,113 @@ $('word').onclick = () => {
   a.href = URL.createObjectURL(new Blob(['\ufeff' + bookletHTML(true)], { type: 'application/msword' }));
   a.download = (doc.file || 'booklet').replace(/\.pdf$/i, '') + '-booklet.doc'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
+// ---------- a real .docx, built from the same pages as the .doc ----------
+let docxLib = null;
+function loadDocx() {
+  return docxLib || (docxLib = new Promise((ok, fail) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/docx@9.5.1/dist/index.iife.js';
+    sc.onload = () => window.docx ? ok(window.docx) : fail(new Error('the Word library did not load'));
+    sc.onerror = () => { docxLib = null; fail(new Error('the Word library could not be downloaded')); };
+    document.head.append(sc);
+  }));
+}
+async function makeDocx() {
+  const D = await loadDocx(), { h, sz, title } = bookletHTML('parts');
+  const body = new DOMParser().parseFromString(`<body>${h}</body>`, 'text/html').body;
+  const pt = x => Math.round(x * 2);            // half-points
+  const mm = x => Math.round(x * 56.693);       // twips
+  const F = { sans: 'Noto Sans', serif: 'Noto Serif', ar: 'Noto Naskh Arabic', syr: 'Serto Mardin' };
+  const font = n => ({ ascii: n, hAnsi: n, cs: n, eastAsia: n });
+  // the runs of an element; style is inherited down the tree
+  function runs(node, st) {
+    const out = [];
+    for (const c of node.childNodes) {
+      if (c.nodeType === 3) {
+        const t = c.textContent.replace(/\s+/g, ' ');
+        if (!t) continue;
+        const size = pt(st.size);
+        out.push(new D.TextRun({ text: t, bold: st.bold, boldComplexScript: st.bold, italics: st.italic, italicsComplexScript: st.italic,
+          size, sizeComplexScript: size, font: font(st.font), rightToLeft: st.rtl, superScript: st.sup, color: st.color }));
+        continue;
+      }
+      if (c.nodeType !== 1) continue;
+      const tag = c.tagName, cls = c.classList, s2 = { ...st };
+      if (tag === 'BR') { out.push(new D.TextRun({ break: 1 })); continue; }
+      if (tag === 'I' || tag === 'EM') s2.italic = !st.italic;
+      if (tag === 'SUP') s2.sup = true;
+      if (c.getAttribute('dir') === 'rtl') { s2.rtl = true; s2.font = F.ar; s2.italic = false; }
+      if (cls.contains('syr')) { s2.rtl = true; s2.font = F.syr; s2.size = st.size * 1.2; }
+      if (cls.contains('sw')) { s2.bold = false; s2.italic = true; }
+      if (cls.contains('end')) s2.size = st.size * .8;
+      out.push(...runs(c, s2));
+    }
+    return out;
+  }
+  const base = { size: sz, font: F.sans, italic: false, bold: false, rtl: false, sup: false };
+  const para = (el, st, opt = {}) => {
+    const rtl = el.getAttribute('dir') === 'rtl' || el.classList.contains('syr');
+    const s2 = rtl && !el.classList.contains('syr') ? { ...st, font: F.ar, italic: false, rtl: true } : st;
+    return new D.Paragraph({ children: runs(el, el.classList.contains('syr') ? { ...st, font: F.syr, rtl: true, size: sz * 1.45 } : s2),
+      ...(rtl ? { bidirectional: true } : {}), ...opt });
+  };
+  const after = x => ({ spacing: { after: Math.round(x * 20) } });   // points → twips
+  const none = { style: D.BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+  const noBorders = { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none };
+  const out = [];
+  for (const el of body.children) {
+    const tag = el.tagName, cls = el.classList;
+    if (tag === 'H1') out.push(para(el, { ...base, size: sz * 1.6, bold: true }, { alignment: D.AlignmentType.CENTER, ...after(12) }));
+    else if (tag === 'H2') {
+      const side = cls.contains('intro') || cls.contains('end');
+      out.push(para(el, side ? { ...base, size: sz * 1.15, italic: true, font: F.serif } : { ...base, size: sz * 1.12, bold: true },
+        { keepNext: true, spacing: { before: 240, after: 80 } }));
+    } else if (tag === 'P' && cls.contains('rubric')) {
+      out.push(para(el, { ...base, size: sz * .88, italic: true }, { shading: { type: D.ShadingType.CLEAR, fill: 'E4E4E4', color: 'auto' }, spacing: { before: 80, after: 140 } }));
+    } else if (tag === 'P') {
+      const side = cls.contains('intro') || cls.contains('end');
+      out.push(para(el, side ? { ...base, italic: true, font: F.serif } : base, { alignment: el.getAttribute('dir') === 'rtl' ? undefined : D.AlignmentType.JUSTIFIED, ...after(6) }));
+    } else if (tag === 'TABLE') {
+      const rows = [...el.querySelectorAll('tr')].map(tr => {
+        const tds = [...tr.children];
+        return new D.TableRow({ cantSplit: true, children: tds.map(td => new D.TableCell({
+          width: { size: Math.floor(100 / tds.length), type: D.WidthType.PERCENTAGE },
+          margins: { right: 120 },
+          children: [...td.children].map(d => para(d, d.classList.contains('en') ? { ...base, italic: true } : base, after(6))).concat(td.children.length ? [] : [new D.Paragraph('')]),
+        })) });
+      });
+      out.push(new D.Table({ rows, width: { size: 100, type: D.WidthType.PERCENTAGE }, borders: noBorders }));
+    } else if (cls.contains('notes')) {
+      [...el.children].forEach((p, k) => out.push(para(p, { ...base, size: sz * .78, italic: true, font: F.serif },
+        { ...after(2), ...(k ? {} : { border: { top: { style: D.BorderStyle.SINGLE, size: 4, color: '888888', space: 3 } }, spacing: { before: 160, after: 40 } }) })));
+    } else if (cls.contains('key')) {
+      const b = { style: D.BorderStyle.SINGLE, size: 4, color: '333333', space: 4 };
+      out.push(para(el, { ...base, size: sz * .85 }, { border: { top: b, bottom: b, left: b, right: b }, spacing: { before: 300 } }));
+    }
+  }
+  const pageNo = new D.Footer({ children: [new D.Paragraph({ alignment: D.AlignmentType.CENTER, children: [new D.TextRun({ children: [D.PageNumber.CURRENT], size: 16, font: font(F.sans), color: '555555' })] })] });
+  const d = new D.Document({
+    title, creator: 'Syriac Transliterator',
+    styles: { default: { document: { run: { font: font(F.sans), size: pt(sz), sizeComplexScript: pt(sz) }, paragraph: { spacing: { line: 300 } } } } },
+    sections: [{
+      properties: { titlePage: true, page: { size: { width: mm(148), height: mm(210) }, margin: { top: mm(13), bottom: mm(15), left: mm(12), right: mm(12) } } },
+      footers: { default: pageNo, first: new D.Footer({ children: [] }) },
+      children: out,
+    }],
+  });
+  return D.Packer.toBlob(d);
+}
+$('docx').onclick = async () => {
+  status('outstatus', 'Making the .docx…');
+  try {
+    const blob = await makeDocx(), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (doc.file || 'booklet').replace(/\.pdf$/i, '') + '-booklet.docx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    status('outstatus', '');
+  } catch (err) { status('outstatus', 'The .docx could not be made: ' + err.message, true); }
+};
 let pvTimer = 0;
-function preview() { clearTimeout(pvTimer); pvTimer = setTimeout(() => { $('pv').srcdoc = bookletHTML(); const n = doc.items.filter(needsEnglish).filter(p => !(p.en || '').trim()).length; $('untrans').textContent = n ? `${n} included pieces have no English yet; they appear in Arabic.` : ''; }, 150); }
+function preview() { clearTimeout(pvTimer); pvTimer = setTimeout(() => { $('pv').srcdoc = bookletHTML(); const n = doc.items.filter(needsEnglish).filter(p => !(p.en || '').trim()).length; $('untrans').textContent = n ? `${n} included pieces have no translation yet; they appear in Arabic.` : ''; }, 150); }
 $('print').onclick = () => { const w = $('pv').contentWindow; w.focus(); w.print(); };
 
 // ---------- folding: A5 pages two to an A4 sheet in booklet order ----------
