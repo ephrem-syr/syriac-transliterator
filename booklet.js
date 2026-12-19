@@ -70,7 +70,7 @@ function arText(data, markers = [], syrWords = []) {
   for (const s of syrWords) {
     let best = null, bd = 1e9;
     for (const l of lines) { const bb = l.bbox, d = s.cy < bb.y0 ? bb.y0 - s.cy : s.cy > bb.y1 ? s.cy - bb.y1 : 0; if (d < bd) { bd = d; best = l; } }
-    const w = { text: `⟦${s.text}⟧`, bbox: { x0: s.cx - 1, x1: s.cx + 1, y0: 0, y1: 0 } };
+    const w = { text: s.raw || `⟦${s.text}⟧`, bbox: { x0: s.cx - 1, x1: s.cx + 1, y0: 0, y1: 0 } };
     if (best && bd < 40) best.words.push(w); else lines.push({ bbox: { y0: s.cy, y1: s.cy }, words: [w] });
   }
   for (const l of lines) if (syrWords.length) l.words.sort((a, b) => b.bbox.x1 - a.bbox.x1);   // right to left
@@ -82,7 +82,7 @@ function arText(data, markers = [], syrWords = []) {
     if (!best) continue;
     // in right-to-left text the marker stands just left of its word: the word with the smallest left edge right of the marker
     let k = -1, kx = 1e9;
-    best.l.words.forEach((w, i) => { if (!w.text.startsWith('⟦') && w.bbox.x0 >= m.cx - 4 && w.bbox.x0 < kx) { kx = w.bbox.x0; k = i; } });
+    best.l.words.forEach((w, i) => { if (!w.text.startsWith('⟦') && w.text !== '♱' && w.bbox.x0 >= m.cx - 4 && w.bbox.x0 < kx) { kx = w.bbox.x0; k = i; } });
     if (k < 0) k = best.words.length - 1;
     best.words[k] += ` {${m.n}}`;
   }
@@ -104,6 +104,15 @@ const tidySyr = t => balance(t.replace(/\s[-–—]\s*(?=⟦)/g, ' ').replace(/[
 function balance(t) {
   let open = 0; for (const c of t) { if (c === '(') open++; else if (c === ')' && open) open--; }
   return open ? t.replace(/(\s*(\{\d+\}\s*)*)$/, ')'.repeat(open) + '$1') : t;
+}
+// blessing crosses inside a Syriac line: the line was read with them painted out, so each goes back in as ♱
+// at the word nearest its place (words spread evenly over the line, right to left)
+function putCrosses(t, gs, l) {
+  if (!gs.length || !t) return t;
+  const words = t.split(' '), span = Math.max(1, l.x1 - l.x0);
+  const at = gs.map(g => Math.round((l.x1 - (g.x + g.w / 2)) / span * words.length)).sort((a, b) => b - a);
+  for (const k of at) words.splice(Math.max(0, Math.min(words.length, k)), 0, '♱');
+  return words.join(' ');
 }
 const clean = t => t.replace(/[♰♱✠+†\u0640]/g, '').replace(/\s+/g, ' ').trim();
 
@@ -206,9 +215,16 @@ async function readPage(pdf, n, log = () => {}) {
   // ---- stanzas in each column zone ----
   for (const z of zones) {
     log(`page ${n}: reading the Syriac column`);
-    // the crosses would be read as letters: paint them out
-    const crosses = z.lines.flatMap(l => l.gs.filter(g => g.ch === '\uFFFC').map(g => ({ x0: g.x - 1.5, x1: g.x + g.w + 1.5, y0: g.y - 0.35 * g.size, y1: g.y + 0.95 * g.size })));
-    const cv = crop(R, z.x0, z.bottom, z.x1, z.top, crosses);
+    // crosses in the Syriac column: one at the start of a line starts a stanza; the others are blessing crosses inside the text.
+    // Both are painted out (the reader takes a cross for ܛ); the blessing crosses go back in as ♱ by their place on the line
+    const colX = g => g.x >= z.x0 - 4;
+    const isStart = (l, g) => g.x + g.w >= l.x1 - 1.2 * l.size;
+    const crossBox = g => ({ x0: g.x - 1.5, x1: g.x + g.w + 1.5, y0: g.y - 0.35 * g.size, y1: g.y + 0.95 * g.size });
+    const crosses = z.lines.flatMap(l => l.gs.filter(g => g.ch === '\uFFFC' && colX(g)).map(crossBox));
+    // Arabic beside the Syriac (in this kind of book always a picture, e.g. a speaker's name) that reaches into the column is
+    // painted out too, or its edge is read as Syriac letters
+    const arEdge = imgs.filter(i => i.x1 > z.x0 && i.x0 < z.x1 && i.y1 > z.bottom && i.y0 < z.top).map(i => ({ ...i, x1: i.x1 - 0.8 }));
+    const cv = crop(R, z.x0, z.bottom, z.x1, z.top, [...crosses, ...arEdge]);
     const { lines: ocr } = O().cutLines(grey(cv));
     const texts = new Map();
     for (const L of ocr) {
@@ -220,7 +236,7 @@ async function readPage(pdf, n, log = () => {}) {
     // group into stanzas: a cross starts one, ܀ ends one
     const stanzas = []; let cur = null;
     for (const l of z.lines) {
-      const cross = l.runs.some(r => r.cross) || l.gs.some(g => g.ch === '\uFFFC');
+      const cross = l.gs.some(g => g.ch === '\uFFFC' && colX(g) && isStart(l, g));
       if (!cur || cross || cur.ended) { cur = { lines: [], cross, cont: !cross && !stanzas.length }; stanzas.push(cur); }
       cur.lines.push(l);
       const t = texts.get(l) || '';
@@ -236,10 +252,12 @@ async function readPage(pdf, n, log = () => {}) {
       if (left.length) {
         const b = { x0: Math.min(...left.map(i => i.x0)) - 2, x1: Math.max(...left.map(i => i.x1)) + 2, y0: Math.min(...left.map(i => i.y0)) - 1, y1: Math.max(...left.map(i => i.y1)) + 1 };
         log(`page ${n}: reading the Arabic beside a stanza`);
-        ar = arText(await readArabic(crop(R, b.x0, b.y0, b.x1, b.y1)), mk.filter(m => m.x1 < z.x0).map(m => toPx(m, b)));
+        const arCross = lines.flatMap(l => l.gs.filter(g => g.ch === '\uFFFC' && g.x + g.w < z.x0 && g.y >= b.y0 - 2 && g.y <= b.y1));
+        ar = arText(await readArabic(crop(R, b.x0, b.y0, b.x1, b.y1, arCross.map(crossBox))), mk.filter(m => m.x1 < z.x0).map(m => toPx(m, b)),
+          arCross.map(g => ({ raw: '♱', cx: (g.x + g.w / 2) * SC - Math.floor(b.x0 * SC), cy: (H - (g.y + 0.3 * g.size)) * SC - Math.floor((H - b.y1) * SC) })));
         thumbUrl = thumb(R, b, 1.2);
       }
-      const syr = s.lines.map(l => clean(texts.get(l) || '')).filter(Boolean);
+      const syr = s.lines.map(l => putCrosses(clean(texts.get(l) || ''), l.gs.filter(g => g.ch === '\uFFFC' && colX(g) && !isStart(l, g)), l)).filter(Boolean);
       if (!syr.length) continue;
       items.push({ kind: 'stanza', page: n, y: top, cross: s.cross, cont: s.cont, ended: !!s.ended, syr, ar, img: thumbUrl, notes: mk.map(m => m.n) });
     }

@@ -188,8 +188,8 @@
 <script src="transliterate.js?v=3"></script>
 <script src="read.js?v=2"></script>
 <script src="arabic-ocr.js?v=3"></script>
-<script src="booklet-pdf.js?v=2"></script>
-<script src="booklet.js?v=4"></script>
+<script src="booklet-pdf.js?v=3"></script>
+<script src="booklet.js?v=7"></script>
 <script type="module">
 import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
@@ -509,7 +509,7 @@ function bookletHTML(word = false) {
     if (it.kind === 'stanza') {
       open();
       const lat = stanzaLatin(it), end = it.ended ? ' <span class="end">❖</span>' : '', cross = it.cross ? '<span class="cross">✠</span> ' : '';
-      const cells = { lat: `<div class="lat">${cross}${lat}${end}</div>`, en: (o.lang === 'tr' ? [[tidyEn(it.en), false]] : texts(it)).map(([t, ar]) => `<div class="en"${ar ? ' dir="rtl" lang="ar"' : ''}>${cross}${withRefs(it, t || '')}${end}</div>`).join(''), syr: `<div class="syr" lang="syc" dir="rtl">${esc(it.syr.join(' '))}</div>` };
+      const cells = { lat: `<div class="lat">${cross}${lat}${end}</div>`, en: (o.lang === 'tr' ? [[tidyEn(it.en), false]] : texts(it)).map(([t, ar]) => `<div class="en"${ar ? ' dir="rtl" lang="ar"' : ''}>${cross}${withRefs(it, t || '')}${end}</div>`).join(''), syr: `<div class="syr" lang="syc" dir="rtl">${it.cross ? '<span class="cross">✠</span> ' : ''}${esc(it.syr.join(' '))}</div>` };
       group.push(cols.map(c => cells[c]));
       continue;
     }
@@ -555,6 +555,7 @@ h2 .sw { font-weight: 400; font-style: italic; }
 .en { font-style: italic; }
 .syr { font-family: "Syr Serto", serif; font-size: ${sz * 1.45}pt; line-height: 1.55; direction: rtl; text-align: right; word-spacing: .15em; }
 .cross { font-size: .95em; } .end { font-size: .8em; }
+.syr .cross { font-family: "Noto Sans", sans-serif; font-size: .68em; }
 .notes { border-top: .5pt solid #888; width: 45%; margin: .8em 0 1em; padding-top: .3em; }
 .notes p { font-size: ${sz * .78}pt; margin: 0 0 .25em; font-style: italic; font-family: "Noto Serif", serif; }
 sup { font-size: .7em; line-height: 0; }
