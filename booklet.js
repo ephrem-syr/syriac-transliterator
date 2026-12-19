@@ -45,7 +45,9 @@ function crop(R, x0, y0, x1, y1, blank = []) {
   const o = document.createElement('canvas'); o.width = Math.max(1, X1 - X0); o.height = Math.max(1, Y1 - Y0);
   const c = o.getContext('2d', { willReadFrequently: true }); c.drawImage(R.cv, X0, Y0, o.width, o.height, 0, 0, o.width, o.height);
   c.fillStyle = '#fff';
-  for (const b of blank) c.fillRect(b.x0 * SC - X0, (R.H - b.y1) * SC - Y0, (b.x1 - b.x0) * SC, (b.y1 - b.y0) * SC);
+  const out = blank.map(b => ({ x0: b.x0 * SC - X0, y0: (R.H - b.y1) * SC - Y0, x1: b.x1 * SC - X0, y1: (R.H - b.y0) * SC - Y0 }));
+  for (const b of out) c.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  o.at = { page: R.cv, x: X0, y: Y0, blank: out };   // where the crop sits on the page: Google reads the page once for all its crops
   return o;
 }
 const grey = cv => O().fromImageData(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height));
@@ -59,7 +61,7 @@ function thumb(R, b, scale = 1.6) {
 }
 
 // ---------- reading ----------
-// Arabic: PaddleOCR's Arabic line reader, fine-tuned for printed liturgy books (arabic-ocr.js)
+// Arabic: PaddleOCR's Arabic line reader, fine-tuned for printed liturgy books, or Google Cloud Vision with the user's key (arabic-ocr.js)
 const readArabic = (cv, oneLine = false) => window.ArabicOCR.read(cv, oneLine);
 function arText(data, markers = [], syrWords = []) {
   // lines of words; footnote markers (canvas px) go after the word they follow

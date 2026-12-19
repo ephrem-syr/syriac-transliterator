@@ -9,6 +9,8 @@
    Tuned on Madedono pages rendered at 4.2× (lines about 75–125 px tall).
    ArabicOCR.read(canvas, oneLine) → { text, doubts, blocks: [{ paragraphs: [{ lines: [{ bbox, words: [{ text, bbox }] }] }] }] }
    (the shape tesseract.js gives), words in reading order, right to left. Needs window.ort.
+   With a Google Cloud Vision key saved in this browser (ArabicOCR.google.setKey), crops that carry their place on
+   the page (canvas.at) are read by Google instead, one request a page; see the end of this file.
    Options kept from the version before fine-tuning (off; they made the fine-tuned reader worse or did nothing):
    tess (numbers and punctuation from Tesseract's Persian model; needs window.Tesseract), lex (Bible-word correction,
    models/arabic_words.txt), xs with several widths (the surest read wins), bucket (padded widths for WebGPU). */
@@ -353,5 +355,82 @@ async function read(cv, oneLine = false) {
   return { text, doubts, blocks: [{ paragraphs: [{ lines }] }] };   // doubts: references that cannot be right
 }
 
-window.ArabicOCR = { read, opts };
+// ---------- Google Cloud Vision, with the user's own key ----------
+// The key is kept in this browser only (localStorage), never in the site's files. A crop made with its place on the
+// page (canvas.at = { page, x, y, blank }) is read from one request for the whole page, shared by all its crops,
+// so a page costs one request however many blocks it has. Persian digits come back as Arabic-Indic ones.
+// Any failure (no billing, quota, network) turns Google off for the rest of the visit and the built-in reader goes on.
+const KEY = 'google-vision-key', USE = 'google-vision-use';
+const google = {
+  error: '', pages: new WeakMap(),
+  key: () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } },
+  setKey(k) { k = (k || '').trim(); if (k) localStorage.setItem(KEY, k); else localStorage.removeItem(KEY); google.error = ''; },
+  on: () => !!google.key() && !google.error,
+  // requests sent this month, in this browser
+  used() { try { const u = JSON.parse(localStorage.getItem(USE) || '{}'); return u.m === new Date().toISOString().slice(0, 7) ? u.n : 0; } catch { return 0; } },
+  count() { const m = new Date().toISOString().slice(0, 7); localStorage.setItem(USE, JSON.stringify({ m, n: google.used() + 1 })); },
+};
+const SEND = 0.6;          // the page is sent at 0.6 of its size (about 180 dpi): plenty for Google, a fifth of the bytes
+async function googlePage(page) {
+  if (!google.pages.has(page)) google.pages.set(page, (async () => {
+    const c = document.createElement('canvas'); c.width = Math.round(page.width * SEND); c.height = Math.round(page.height * SEND);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(page, 0, 0, c.width, c.height);
+    const content = c.toDataURL('image/jpeg', 0.9).split(',')[1];
+    google.count();
+    const r = await fetch('https://vision.googleapis.com/v1/images:annotate?key=' + encodeURIComponent(google.key()), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requests: [{ image: { content }, features: [{ type: 'DOCUMENT_TEXT_DETECTION' }], imageContext: { languageHints: ['ar'] } }] }),
+    });
+    const j = await r.json().catch(() => ({}));
+    const err = (j.error && j.error.message) || (j.responses && j.responses[0] && j.responses[0].error && j.responses[0].error.message);
+    if (!r.ok || err) throw new Error(err || 'HTTP ' + r.status);
+    // symbols with their centre on the page as drawn here; a line ends where Google marks a line break
+    const lines = []; let cur = [];
+    const box = v => { const xs = v.map(p => (p.x || 0) / SEND), ys = v.map(p => (p.y || 0) / SEND); return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; };
+    const fa = (j.responses[0] || {}).fullTextAnnotation || { pages: [] };
+    for (const p of fa.pages) for (const b of p.blocks || []) for (const para of b.paragraphs || []) {
+      for (const w of para.words || []) {
+        const syms = (w.symbols || []).map(s => ({ ch: s.text.replace(/[۰-۹]/g, d => '٠١٢٣٤٥٦٧٨٩'['۰۱۲۳۴۵۶۷۸۹'.indexOf(d)]), b: box(s.boundingBox.vertices) }));
+        cur.push(syms);
+        const br = (((w.symbols || []).slice(-1)[0] || {}).property || {}).detectedBreak;
+        if (br && /LINE_BREAK|EOL_SURE_SPACE|HYPHEN/.test(br.type)) { lines.push(cur); cur = []; }
+      }
+      if (cur.length) { lines.push(cur); cur = []; }
+    }
+    return lines;
+  })());
+  return google.pages.get(page);
+}
+async function readGoogle(cv) {
+  const { page, x: X, y: Y, blank = [] } = cv.at, W = cv.width, Hc = cv.height;
+  const glines = await googlePage(page);
+  const inside = (b, r) => { const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2; return cx >= r.x0 && cx < r.x1 && cy >= r.y0 && cy < r.y1; };
+  const area = { x0: X, x1: X + W, y0: Y, y1: Y + Hc }, out = blank.map(b => ({ x0: b.x0 + X, x1: b.x1 + X, y0: b.y0 + Y, y1: b.y1 + Y }));
+  const lines = [];
+  for (const gl of glines) {
+    const words = [];
+    for (const syms of gl) {
+      // letters on painted-out parts (Syriac words, footnote markers) are left out, as the built-in reader never sees them
+      const keep = syms.filter(s => inside(s.b, area) && !out.some(o => inside(s.b, o)));
+      if (!keep.length) continue;
+      const text = keep.map(s => s.ch).join('');
+      if (!/[\u0600-\u06FF0-9"'()\[\].,:;!?«»\-–]/.test(text)) continue;        // nothing Arabic: Google's guess at Syriac
+      words.push({ text, bbox: { x0: Math.min(...keep.map(s => s.b.x0)) - X, x1: Math.max(...keep.map(s => s.b.x1)) - X, y0: Math.min(...keep.map(s => s.b.y0)) - Y, y1: Math.max(...keep.map(s => s.b.y1)) - Y } });
+    }
+    if (!words.length) continue;
+    const bbox = { x0: Math.min(...words.map(w => w.bbox.x0)), x1: Math.max(...words.map(w => w.bbox.x1)), y0: Math.min(...words.map(w => w.bbox.y0)), y1: Math.max(...words.map(w => w.bbox.y1)) };
+    lines.push({ bbox, words });                                               // Google gives words in reading order
+  }
+  lines.sort((a, b) => a.bbox.y0 - b.bbox.y0);
+  return { text: lines.map(l => l.words.map(w => w.text).join(' ')).join('\n'), doubts: [], blocks: [{ paragraphs: [{ lines }] }], by: 'google' };
+}
+async function readAny(cv, oneLine = false) {
+  if (cv.at && google.on()) {
+    try { return await readGoogle(cv); }
+    catch (e) { google.error = e.message || String(e); console.warn('Google Vision:', google.error, '– reading with the built-in reader'); }
+  }
+  return read(cv, oneLine);
+}
+
+window.ArabicOCR = { read: readAny, readLocal: read, google, opts };
 })();
