@@ -127,7 +127,9 @@
             <label class="chk"><input type="checkbox" id="o-ar"> Original Arabic</label>
           </fieldset>
           <fieldset><legend>Also include</legend>
-            <label class="chk"><input type="checkbox" id="o-intro" checked> Introduction and closing notes, with references</label>
+            <label class="chk"><input type="checkbox" id="o-intro" checked> Introduction</label>
+            <label class="chk"><input type="checkbox" id="o-end" checked> Closing notes</label>
+            <label class="chk" id="w-refs"><input type="checkbox" id="o-refs" checked> References (footnotes) of the introduction and closing notes</label>
             <label class="chk"><input type="checkbox" id="o-read" checked> Readings and notes between the hymns</label>
             <label class="chk"><input type="checkbox" id="o-rub" checked> Instructions (the grey boxes)</label>
             <label class="chk"><input type="checkbox" id="o-hnotes"> Footnotes to the hymns</label>
@@ -235,7 +237,9 @@ $('readbtn').onclick = async () => {
 };
 window.bookletDoc = () => doc;   // for checking from the console
 function status(id, t, err) { $(id).textContent = t; $(id).classList.toggle('error', !!err); }
-function defaults() { return { lat: true, syr: false, en: false, ar: false, intro: true, read: true, rub: true, hnotes: false, size: 10, cols: true, key: true, lang: 'tr' }; }
+function defaults() { return { lat: true, syr: false, en: false, ar: false, intro: true, end: true, refs: true, read: true, rub: true, hnotes: false, size: 10, cols: true, key: true, lang: 'tr' }; }
+// a project saved before the introduction, closing notes and references were separate choices: all three follow its one choice
+const withDefaults = o => ({ ...defaults(), ...(o && !('end' in o) && 'intro' in o ? { end: o.intro, refs: o.intro } : {}), ...o });
 
 // ---------- projects ----------
 $('save').onclick = () => {
@@ -245,7 +249,7 @@ $('save').onclick = () => {
 };
 $('proj').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { doc = JSON.parse(await f.text()); doc.opts = { ...defaults(), ...doc.opts }; status('readstatus', `Opened ${f.name}.`); start(); }
+  try { doc = JSON.parse(await f.text()); doc.opts = withDefaults(doc.opts); status('readstatus', `Opened ${f.name}.`); start(); }
   catch (err) { status('readstatus', 'This project could not be opened: ' + err.message, true); }
 };
 let saveTimer = 0;
@@ -263,14 +267,16 @@ function sections() {
   // a heading right before the introduction's text belongs to it
   for (let k = 0; k <= introEnd; k++) if (its[k].kind === 'heading') its[k].sec = 'intro';
 }
+// is this part of the book wanted: the introduction, the closing notes, or the rite itself
+const secWanted = it => it.sec === 'intro' ? doc.opts.intro : it.sec === 'end' ? doc.opts.end : true;
 function autoInclude(it) {
   const o = doc.opts, side = it.sec !== 'body';
   if (it.unread) return false;   // a diagram or table the reader could not make sense of: left out unless ticked
   switch (it.kind) {
     case 'title': return true;
     case 'stanza': return true;
-    case 'heading': return (side ? o.intro : true) && hasContent(it);
-    case 'para': return side ? o.intro : o.read;
+    case 'heading': return secWanted(it) && hasContent(it);
+    case 'para': return side ? secWanted(it) : o.read;
     case 'rubric': return o.rub;
     case 'note': return false;   // decided by the texts that refer to them
   }
@@ -292,7 +298,7 @@ function noteUsed(n) {
   if (n.include === false) return false;
   return doc.items.some(it => it.kind !== 'note' && inc(it) && (it.notes || []).includes(n.n) && noteWanted(it)) || n.include === true;
 }
-function noteWanted(it) { const o = doc.opts; return it.sec !== 'body' ? o.intro : (it.kind === 'para' ? o.read : o.hnotes); }
+function noteWanted(it) { const o = doc.opts; return it.sec !== 'body' ? o.refs : (it.kind === 'para' ? o.read : o.hnotes); }
 // the translation is kept when the booklet shows the original Arabic, so switching back costs nothing
 const needsEnglish = it => doc.opts.lang !== 'ar' && inc(it) && it.ar && it.ar.trim() && (it.kind !== 'stanza' || doc.opts.en);
 
@@ -320,7 +326,7 @@ function start() {
   // once the book is read: reading folds away, the long list of texts starts closed
   openStep(document.querySelector('.step'), false); openStep($('check'), false);
   const o = doc.opts;
-  $('o-lat').checked = o.lat; $('o-syr').checked = o.syr; $('o-en').checked = o.en; $('o-ar').checked = !!o.ar; $('o-intro').checked = o.intro; $('o-read').checked = o.read;
+  $('o-lat').checked = o.lat; $('o-syr').checked = o.syr; $('o-en').checked = o.en; $('o-ar').checked = !!o.ar; $('o-intro').checked = o.intro; $('o-end').checked = o.end; $('o-refs').checked = o.refs; $('o-read').checked = o.read;
   $('o-rub').checked = o.rub; $('o-hnotes').checked = o.hnotes; $('o-size').value = o.size; $('o-lang').value = o.lang; $('o-cols').checked = o.cols; $('o-key').checked = o.key;
   const t = doc.items.find(i => i.kind === 'title');
   $('o-title').value = doc.title || (t && (t.en || '')) || '';
@@ -332,9 +338,11 @@ function showOpts() {
   const o = doc.opts, langs = ['lat', 'syr', 'en', 'ar'].filter(k => o[k]).length;
   $('w-cols').classList.toggle('hidden', langs !== 1);
   $('w-key').classList.toggle('hidden', !o.lat);
+  // references only matter when the introduction or the closing notes go in and have footnotes
+  $('w-refs').classList.toggle('hidden', !(o.intro || o.end) || !doc.items.some(i => i.kind !== 'note' && i.sec !== 'body' && (i.notes || []).length));
   $('o-hnotes').closest('label').classList.toggle('hidden', !doc.items.some(i => i.kind === 'stanza' && (i.notes || []).length));
 }
-for (const [id, k] of [['o-lat', 'lat'], ['o-syr', 'syr'], ['o-en', 'en'], ['o-ar', 'ar'], ['o-intro', 'intro'], ['o-read', 'read'], ['o-rub', 'rub'], ['o-hnotes', 'hnotes'], ['o-cols', 'cols'], ['o-key', 'key']])
+for (const [id, k] of [['o-lat', 'lat'], ['o-syr', 'syr'], ['o-en', 'en'], ['o-ar', 'ar'], ['o-intro', 'intro'], ['o-end', 'end'], ['o-refs', 'refs'], ['o-read', 'read'], ['o-rub', 'rub'], ['o-hnotes', 'hnotes'], ['o-cols', 'cols'], ['o-key', 'key']])
   $(id).onchange = () => { doc.opts[k] = $(id).checked; showOpts(); renderItems(); renderChunks(); preview(); autosave(); };
 $('o-lang').onchange = () => { doc.opts.lang = $('o-lang').value; renderItems(); renderChunks(); preview(); autosave(); };
 $('o-size').onchange = () => { doc.opts.size = +$('o-size').value || 10; preview(); autosave(); };
@@ -742,7 +750,7 @@ $('a5').onchange = async e => {
 };
 
 // resume the last project after a reload
-try { const last = localStorage.getItem('booklet-last'); if (last) { const d = JSON.parse(last); $('readstatus').insertAdjacentHTML('beforeend', ` <button id="resume">Continue with ${esc(d.file || 'the last booklet')}</button>`); $('resume').onclick = () => { doc = d; doc.opts = { ...defaults(), ...doc.opts }; start(); }; } } catch {}
+try { const last = localStorage.getItem('booklet-last'); if (last) { const d = JSON.parse(last); $('readstatus').insertAdjacentHTML('beforeend', ` <button id="resume">Continue with ${esc(d.file || 'the last booklet')}</button>`); $('resume').onclick = () => { doc = d; doc.opts = withDefaults(doc.opts); start(); }; } } catch {}
 </script>
 </body>
 </html>
