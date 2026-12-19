@@ -124,6 +124,7 @@
             <label class="chk"><input type="checkbox" id="o-lat" checked> Latin transliteration</label>
             <label class="chk"><input type="checkbox" id="o-syr"> Syriac (Serto)</label>
             <label class="chk"><input type="checkbox" id="o-en"> Translation</label>
+            <label class="chk"><input type="checkbox" id="o-ar"> Original Arabic</label>
           </fieldset>
           <fieldset><legend>Also include</legend>
             <label class="chk"><input type="checkbox" id="o-intro" checked> Introduction and closing notes, with references</label>
@@ -234,7 +235,7 @@ $('readbtn').onclick = async () => {
 };
 window.bookletDoc = () => doc;   // for checking from the console
 function status(id, t, err) { $(id).textContent = t; $(id).classList.toggle('error', !!err); }
-function defaults() { return { lat: true, syr: false, en: false, intro: true, read: true, rub: true, hnotes: false, size: 10, cols: true, key: true, lang: 'tr' }; }
+function defaults() { return { lat: true, syr: false, en: false, ar: false, intro: true, read: true, rub: true, hnotes: false, size: 10, cols: true, key: true, lang: 'tr' }; }
 
 // ---------- projects ----------
 $('save').onclick = () => {
@@ -319,7 +320,7 @@ function start() {
   // once the book is read: reading folds away, the long list of texts starts closed
   openStep(document.querySelector('.step'), false); openStep($('check'), false);
   const o = doc.opts;
-  $('o-lat').checked = o.lat; $('o-syr').checked = o.syr; $('o-en').checked = o.en; $('o-intro').checked = o.intro; $('o-read').checked = o.read;
+  $('o-lat').checked = o.lat; $('o-syr').checked = o.syr; $('o-en').checked = o.en; $('o-ar').checked = !!o.ar; $('o-intro').checked = o.intro; $('o-read').checked = o.read;
   $('o-rub').checked = o.rub; $('o-hnotes').checked = o.hnotes; $('o-size').value = o.size; $('o-lang').value = o.lang; $('o-cols').checked = o.cols; $('o-key').checked = o.key;
   const t = doc.items.find(i => i.kind === 'title');
   $('o-title').value = doc.title || (t && (t.en || '')) || '';
@@ -328,12 +329,12 @@ function start() {
 }
 // options that only matter with others are shown only then
 function showOpts() {
-  const o = doc.opts, langs = ['lat', 'syr', 'en'].filter(k => o[k]).length;
+  const o = doc.opts, langs = ['lat', 'syr', 'en', 'ar'].filter(k => o[k]).length;
   $('w-cols').classList.toggle('hidden', langs !== 1);
   $('w-key').classList.toggle('hidden', !o.lat);
   $('o-hnotes').closest('label').classList.toggle('hidden', !doc.items.some(i => i.kind === 'stanza' && (i.notes || []).length));
 }
-for (const [id, k] of [['o-lat', 'lat'], ['o-syr', 'syr'], ['o-en', 'en'], ['o-intro', 'intro'], ['o-read', 'read'], ['o-rub', 'rub'], ['o-hnotes', 'hnotes'], ['o-cols', 'cols'], ['o-key', 'key']])
+for (const [id, k] of [['o-lat', 'lat'], ['o-syr', 'syr'], ['o-en', 'en'], ['o-ar', 'ar'], ['o-intro', 'intro'], ['o-read', 'read'], ['o-rub', 'rub'], ['o-hnotes', 'hnotes'], ['o-cols', 'cols'], ['o-key', 'key']])
   $(id).onchange = () => { doc.opts[k] = $(id).checked; showOpts(); renderItems(); renderChunks(); preview(); autosave(); };
 $('o-lang').onchange = () => { doc.opts.lang = $('o-lang').value; renderItems(); renderChunks(); preview(); autosave(); };
 $('o-size').onchange = () => { doc.opts.size = +$('o-size').value || 10; preview(); autosave(); };
@@ -433,7 +434,7 @@ function renderItems() {
       const lw = field('Latin', '', stanzaLatin(it).replace(/<\/?i>/g, ''), v => { it.lat = v; }, it.lat != null ? '<button class="reset">from Syriac</button>' : '');
       lw.classList.add('latw');
       wireReset(lw, it);
-      if (doc.opts.en || it.en) { field('Arabic (book)', 'ar', it.ar, v => { it.ar = v; }); field('English', '', it.en, v => { it.en = v; }); }
+      if (doc.opts.en || doc.opts.ar || it.en) { field('Arabic (book)', 'ar', it.ar, v => { it.ar = v; }); field('English', '', it.en, v => { it.en = v; }); }
     } else {
       if (it.syr && it.syr.length) field('Syriac words', 'syr', it.syr.join('\n'), v => { it.syr = v.split('\n').map(s => s.trim()).filter(Boolean); });
       field('Arabic (book)', 'ar', it.ar, v => { it.ar = v; }, /⟦/.test(it.ar) ? '<span title="Syriac words stand in ⟦ ⟧; they go to DeepL and the booklet in Latin">⟦ ⟧ = Syriac</span>' : '');
@@ -471,7 +472,8 @@ function bookletHTML(word = false) {
   };
   const withRefs = (it, t) => esc(t).replace(/\s*\{(\d+)\}/g, (_, n) => ref(it, +n));
   const tidyEn = t => (t || '').replace(/\(\s*[0-9٠-٩]?\s*\)/g, '').replace(/\s{2,}/g, ' ').trim();
-  const cols = ['lat', 'en', 'syr'].filter(k => o[k]);
+  // hymn columns: Latin, translation, the book's Arabic, Syriac
+  const cols = ['lat', 'en', 'ar', 'syr'].filter(k => o[k]);
   // the texts of a piece as [text, isArabic], by the "Text in" choice
   const texts = it => {
     if (!it) return [];
@@ -510,7 +512,7 @@ function bookletHTML(word = false) {
     if (it.kind === 'stanza') {
       open();
       const lat = stanzaLatin(it), end = it.ended ? ' <span class="end">❖</span>' : '', cross = it.cross ? '<span class="cross">✠</span> ' : '';
-      const cells = { lat: `<div class="lat">${cross}${lat}${end}</div>`, en: (o.lang === 'tr' ? [[tidyEn(it.en), false]] : texts(it)).map(([t, ar]) => `<div class="en"${ar ? ' dir="rtl" lang="ar"' : ''}>${cross}${withRefs(it, t || '')}${end}</div>`).join(''), syr: `<div class="syr" lang="syc" dir="rtl">${it.cross ? '<span class="cross">✠</span> ' : ''}${esc(it.syr.join(' '))}</div>` };
+      const cells = { lat: `<div class="lat">${cross}${lat}${end}</div>`, en: (o.lang === 'tr' || o.ar ? [[tidyEn(it.en), false]] : texts(it)).map(([t, ar]) => `<div class="en"${ar ? ' dir="rtl" lang="ar"' : ''}>${cross}${withRefs(it, t || '')}${end}</div>`).join(''), ar: `<div class="ar" dir="rtl" lang="ar">${cross}${withRefs(it, syrInline(it.ar).trim())}${end}</div>`, syr: `<div class="syr" lang="syc" dir="rtl">${it.cross ? '<span class="cross">✠</span> ' : ''}${esc(it.syr.join(' '))}</div>` };
       group.push(cols.map(c => cells[c]));
       continue;
     }
@@ -561,8 +563,8 @@ h2 .sw { font-weight: 400; font-style: italic; }
 .hymns { margin: 0 0 .4em; }
 .hymns.two { column-count: 2; column-gap: 6mm; }
 .st { break-inside: avoid; margin: 0 0 .65em; display: grid; gap: 4mm; }
-.c1 .st { display: block; } .c2 .st { grid-template-columns: 1fr 1fr; } .c3 .st { grid-template-columns: 1fr 1fr 1fr; gap: 3mm; }
-.en { font-style: italic; }
+.c1 .st { display: block; } .c2 .st { grid-template-columns: 1fr 1fr; } .c3 .st { grid-template-columns: 1fr 1fr 1fr; gap: 3mm; } .c4 .st { grid-template-columns: 1fr 1fr 1fr 1fr; gap: 2.5mm; }
+.en { font-style: italic; } .en[dir=rtl] { font-style: normal; }
 .syr { font-family: "Syr Serto", serif; font-size: ${sz * 1.45}pt; line-height: 1.55; direction: rtl; text-align: right; word-spacing: .15em; }
 .cross { font-size: .95em; } .end { font-size: .8em; }
 .syr .cross { font-family: "Noto Sans", sans-serif; font-size: .68em; }
@@ -593,7 +595,7 @@ h2.intro, h2.end { font-style: italic; font-weight: normal; font-family: "Noto S
 [dir=rtl] { font-family: "Noto Naskh Arabic", "Arial", serif; text-align: right; }
 table.hy { width: 100%; border-collapse: collapse; margin: 0 0 4pt; }
 table.hy td { vertical-align: top; padding: 0 6pt 6pt 0; width: 50%; }
-.lat, .en { margin: 0 0 6pt; } .en { font-style: italic; }
+.lat, .en, .ar { margin: 0 0 6pt; } .en { font-style: italic; } .en[dir=rtl] { font-style: normal; }
 .syr { font-family: "Serto Mardin", "Serto Jerusalem", "Estrangelo Edessa", serif; font-size: ${sz * 1.45}pt; direction: rtl; text-align: right; }
 .notes { border-top: 0.5pt solid #888888; margin: 8pt 0 10pt; padding-top: 3pt; }
 .notes p { font-size: ${sz * .78}pt; margin: 0 0 2pt; font-style: italic; font-family: "Noto Serif", Georgia, serif; }
