@@ -189,7 +189,7 @@
 <script src="read.js?v=2"></script>
 <script src="arabic-ocr.js?v=3"></script>
 <script src="booklet-pdf.js?v=3"></script>
-<script src="booklet.js?v=7"></script>
+<script src="booklet.js?v=9"></script>
 <script type="module">
 import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
@@ -264,6 +264,7 @@ function sections() {
 }
 function autoInclude(it) {
   const o = doc.opts, side = it.sec !== 'body';
+  if (it.unread) return false;   // a diagram or table the reader could not make sense of: left out unless ticked
   switch (it.kind) {
     case 'title': return true;
     case 'stanza': return true;
@@ -419,7 +420,7 @@ function renderItems() {
     if (filter === 'todo' && !(needsEnglish(it) && !(it.en || '').trim())) continue;
     const on = inc(it), d = document.createElement('div'); d.className = 'item' + (on ? '' : ' off');
     const sec = it.sec === 'intro' ? 'introduction' : it.sec === 'end' ? 'closing notes' : '';
-    d.innerHTML = `<div class="meta"><span class="kind">${KIND[it.kind]}${it.kind === 'note' ? ' ' + it.n : ''}</span><span>page ${it.page}${sec ? ' · ' + sec : ''}${it.notes && it.notes.length ? ' · notes ' + it.notes.join(', ') : ''}</span>
+    d.innerHTML = `<div class="meta"><span class="kind">${KIND[it.kind]}${it.kind === 'note' ? ' ' + it.n : ''}</span><span>page ${it.page}${sec ? ' · ' + sec : ''}${it.unread ? ' · <b class="warn">could not be read: left out (a diagram or table?) – compare with the page</b>' : ''}${it.notes && it.notes.length ? ' · notes ' + it.notes.join(', ') : ''}</span>
       ${it.kind === 'title' ? '' : `<label class="chk"><input type="checkbox" ${on ? 'checked' : ''}> include</label>`}</div><div class="fields"></div>`;
     const f = d.querySelector('.fields');
     const field = (label, cls, val, set, extra = '') => {
@@ -483,7 +484,7 @@ function bookletHTML(word = false) {
     const ns = notesOrder.filter(n => !pendingNotes.includes(n) && !flushNotes.done.has(n));
     if (!ns.length) return '';
     ns.forEach(n => flushNotes.done.add(n));
-    return `<div class="notes">${ns.map(n => { const it = doc.items.find(i => i.kind === 'note' && i.n === n);
+    return `<div class="notes"${o.lang === 'ar' ? ' dir="rtl"' : ''}>${ns.map(n => { const it = doc.items.find(i => i.kind === 'note' && i.n === n);
       return texts(it).map(([t, ar], k) => `<p${ar ? ' dir="rtl" lang="ar"' : ''}>${k ? '' : `<sup>${noteNo.get(n)}</sup> `}${esc(tidyEn(t))}</p>`).join(''); }).join('')}</div>`;
   };
   flushNotes.done = new Set();
@@ -518,9 +519,16 @@ function bookletHTML(word = false) {
     if (it.kind === 'heading') {
       // number the sections of the rite; a heading followed straight by another heading is a heading over them, not numbered
       const next = flow[flow.indexOf(it) + 1];
-      const label = it.sec === 'body' && !(next && next.kind === 'heading') ? `${++num}- ` : '';
+      const no = it.sec === 'body' && !(next && next.kind === 'heading') ? ++num : 0;
       const words = /⟦/.test(it.ar) ? [] : (it.syr || []).map(s => latin(s)).filter(Boolean);
-      h += `<h2 class="${it.sec}">${label}${tx.map(([t, ar]) => ar ? `<span dir="rtl" lang="ar">${withRefs(it, t)}</span>` : withRefs(it, t)).join('<br>')}${words.length ? ` <span class="sw">(${words.join(', ')})</span>` : ''}</h2>`;
+      const sw = words.length ? ` <span class="sw">(${words.join(', ')})</span>` : '';
+      // one line per language: Arabic right to left, aligned right, numbered in Arabic digits on the right as in the book;
+      // the translation left to right
+      tx.forEach(([t, ar], k) => {
+        const label = no ? (ar ? `${String(no).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d])}- ` : `${no}- `) : '';
+        h += ar ? `<h2 class="${it.sec}${k ? ' second' : ''}" dir="rtl" lang="ar">${label}${withRefs(it, t)}${sw}</h2>`
+                : `<h2 class="${it.sec}${k ? ' second' : ''}">${label}${withRefs(it, t)}${sw}</h2>`;
+      });
     } else if (it.kind === 'rubric' || it.kind === 'para') {
       const cls = it.kind === 'rubric' ? 'rubric' : `para ${it.sec}`;
       for (const [t, ar] of tx) h += `<p class="${cls}"${ar ? ' dir="rtl" lang="ar"' : ''}>${withRefs(it, t)}</p>`;
@@ -542,6 +550,8 @@ body { margin: 0; font: ${sz}pt/1.45 "Noto Sans", Arial, sans-serif; }
 @media screen { body { padding: 13mm 12mm; } }
 h1 { font-size: ${sz * 1.6}pt; text-align: center; margin: 0 0 1.1em; font-weight: 600; break-after: avoid; }
 h2 { font-size: ${sz * 1.12}pt; font-weight: 600; margin: 1.1em 0 .45em; break-after: avoid; }
+h2.second { margin-top: -.25em; }
+.notes[dir=rtl] { margin-left: auto; }
 h2.intro, h2.end { font-style: italic; font-family: "Noto Serif", serif; font-weight: 400; font-size: ${sz * 1.15}pt; }
 h2 .sw { font-weight: 400; font-style: italic; }
 .para { margin: 0 0 .6em; text-align: justify; hyphens: auto; }
@@ -575,6 +585,7 @@ div.WordSection1 { page: WordSection1; }
 body, p, td, div { font-family: "Noto Sans", Arial, sans-serif; font-size: ${sz}pt; line-height: 1.35; }
 h1 { font-size: ${sz * 1.6}pt; text-align: center; font-weight: bold; margin: 0 0 12pt; }
 h2 { font-size: ${sz * 1.12}pt; font-weight: bold; margin: 12pt 0 4pt; page-break-after: avoid; }
+h2.second { margin-top: 0; }
 h2.intro, h2.end { font-style: italic; font-weight: normal; font-family: "Noto Serif", Georgia, serif; }
 .para { margin: 0 0 6pt; text-align: justify; }
 .para.intro, .para.end { font-family: "Noto Serif", Georgia, serif; font-style: italic; }
@@ -654,9 +665,12 @@ async function makeDocx() {
     else if (tag === 'H2') {
       const side = cls.contains('intro') || cls.contains('end');
       out.push(para(el, side ? { ...base, size: sz * 1.15, italic: true, font: F.serif } : { ...base, size: sz * 1.12, bold: true },
-        { keepNext: true, spacing: { before: 240, after: 80 } }));
+        { keepNext: true, keepLines: true, spacing: { before: cls.contains('second') ? 0 : 240, after: 80 } }));
     } else if (tag === 'P' && cls.contains('rubric')) {
-      out.push(para(el, { ...base, size: sz * .88, italic: true }, { shading: { type: D.ShadingType.CLEAR, fill: 'E4E4E4', color: 'auto' }, spacing: { before: 80, after: 140 } }));
+      // an instruction stays with what it introduces (a heading, the instruction and the first hymn move together, so Word
+      // does not page them back and forth)
+      const nx = el.nextElementSibling, keep = !!nx && (nx.tagName === 'TABLE' || nx.classList.contains('rubric'));
+      out.push(para(el, { ...base, size: sz * .88, italic: true }, { keepLines: true, keepNext: keep, shading: { type: D.ShadingType.CLEAR, fill: 'E4E4E4', color: 'auto' }, spacing: { before: 80, after: 140 } }));
     } else if (tag === 'P') {
       const side = cls.contains('intro') || cls.contains('end');
       out.push(para(el, side ? { ...base, italic: true, font: F.serif } : base, { alignment: el.getAttribute('dir') === 'rtl' ? undefined : D.AlignmentType.JUSTIFIED, ...after(6) }));
@@ -666,7 +680,7 @@ async function makeDocx() {
         return new D.TableRow({ cantSplit: true, children: tds.map(td => new D.TableCell({
           width: { size: Math.floor(100 / tds.length), type: D.WidthType.PERCENTAGE },
           margins: { right: 120 },
-          children: [...td.children].map(d => para(d, d.classList.contains('en') ? { ...base, italic: true } : base, after(6))).concat(td.children.length ? [] : [new D.Paragraph('')]),
+          children: [...td.children].map(d => para(d, d.classList.contains('en') ? { ...base, italic: true } : base, { ...after(6), keepLines: true })).concat(td.children.length ? [] : [new D.Paragraph('')]),
         })) });
       });
       out.push(new D.Table({ rows, width: { size: 100, type: D.WidthType.PERCENTAGE }, borders: noBorders }));

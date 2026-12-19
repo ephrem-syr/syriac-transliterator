@@ -27,6 +27,20 @@ async function render(page) {
 }
 // box in PDF points (y up) → canvas crop; blank: list of boxes to paint white first
 // a grey box's background made white (the Arabic reader is thrown by grey): grey levels stretched so the box's own grey becomes white
+// k lines in one picture: cut at the emptiest row near each expected boundary
+function cutBands(cv, k) {
+  const c = cv.getContext('2d', { willReadFrequently: true }), { width: W, height: H } = cv, d = c.getImageData(0, 0, W, H).data;
+  const ink = new Float32Array(H);
+  for (let y = 0; y < H; y++) { let n = 0; for (let x = 0; x < W; x++) if (d[(y * W + x) * 4] < 140) n++; ink[y] = n; }
+  const step = H / k, cuts = [0];
+  for (let i = 1; i < k; i++) {
+    let best = Math.round(i * step), bv = 1e9;
+    for (let y = Math.round((i - 0.3) * step); y <= Math.round((i + 0.3) * step); y++) if (ink[y] < bv) { bv = ink[y]; best = y; }
+    cuts.push(best);
+  }
+  cuts.push(H);
+  return cuts.slice(1).map((z, i) => [cuts[i], z]).filter(([a, z]) => z - a > 8);
+}
 function whiten(cv) {
   const c = cv.getContext('2d', { willReadFrequently: true }), im = c.getImageData(0, 0, cv.width, cv.height), d = im.data;
   const hist = new Uint32Array(256); for (let i = 0; i < d.length; i += 4) hist[d[i]]++;
@@ -114,6 +128,15 @@ function putCrosses(t, gs, l) {
   for (const k of at) words.splice(Math.max(0, Math.min(words.length, k)), 0, '♱');
   return words.join(' ');
 }
+const digits = t => t.replace(/[\u0660-\u0669]/g, c => c.charCodeAt(0) - 0x660).replace(/[\u06F0-\u06F9]/g, c => c.charCodeAt(0) - 0x6F0);
+const arLetters = t => (String(t).match(/[\u0621-\u064A]/g) || []).length;
+// text the reader could not make sense of (a diagram, a table): mostly not words
+function unreadable(t) {
+  const toks = String(t).replace(/⟦[^⟧]*⟧|\{\d+\}/g, ' ').split(/\s+/).filter(Boolean);
+  if (toks.length < 4) return false;
+  const words = toks.filter(w => /^[«"(]?[\u0621-\u064A]{2,}[».,،:؛!؟")]*$/.test(w)).length;
+  return words / toks.length < 0.45;
+}
 const clean = t => t.replace(/[♰♱✠+†\u0640]/g, '').replace(/\s+/g, ' ').trim();
 
 // ---------- one page ----------
@@ -191,14 +214,45 @@ async function readPage(pdf, n, log = () => {}) {
   };
   const noteNums = [];
   for (const l of lines) if (l.y < ruleY && l.y > 62) for (const c of smallNums(l)) noteNums.push({ n: +c.t, y: c.y, x0: c.x0, x1: c.x1, size: c.size });
+  const hs = imgs.map(i => i.y1 - i.y0).sort((a, b) => a - b), medH = hs[Math.floor(hs.length / 2)] || 20;
+  // some books draw the footnote numbers as small raised pictures (Arabic numerals) instead: read them
+  if (!noteNums.length && ruleY > 0) {
+    const below = imgs.filter(i => (i.y0 + i.y1) / 2 < ruleY && (i.y0 + i.y1) / 2 > 62);
+    const found = [];
+    for (const i of below) {
+      const h = i.y1 - i.y0;
+      if (h >= 0.75 * medH || i.x1 - i.x0 > 30) continue;
+      // the note's first line: the word pictures beside the number, a little lower
+      const line = below.filter(o => o !== i && o.y1 - o.y0 > h && o.y0 < i.y0 && o.y1 > i.y0 - 0.2 * h && o.x0 < i.x0);
+      if (!line.length) continue;
+      const lineX1 = Math.max(...line.map(o => o.x1)), lineY1 = Math.max(...line.map(o => o.y1));
+      if (i.x1 < lineX1 - 1 || i.x0 < lineX1 - 0.6 * (i.x1 - i.x0) - 3) continue;   // at the right-hand start of the line
+      if (i.y1 < lineY1 - 1) continue;                                              // raised
+      const r = await readArabic(crop(R, i.x0 - 1.5, i.y0 - 1.5, i.x1 + 1.5, i.y1 + 1.5), true);
+      const t = digits(r.text || '').match(/^\s*(\d{1,3})\s*$/);
+      if (t) found.push({ n: +t[1], y: i.y0, x0: i.x0, x1: i.x1, size: h, img: true });
+    }
+    // the notes of a page are numbered one after another: keep the longest such run
+    found.sort((a, b) => b.y - a.y);
+    let best = [];
+    for (let k = 0; k < found.length; k++) {
+      const run = [found[k]];
+      for (let j = k + 1; j < found.length; j++) if (found[j].n === run[run.length - 1].n + 1) run.push(found[j]);
+      if (run.length > best.length) best = run;
+    }
+    noteNums.push(...best);
+  }
   // footnote markers: small digits from the text layer (not page numbers, not inside notes)
   const markers = [];
   for (const l of lines) if (l.y > ruleY + 2 && l.y < topY && l.y > 62) for (const c of smallNums(l)) markers.push({ n: +c.t, x0: c.x0, x1: c.x1, y: c.y, size: c.size });
   // markers drawn as small raised pictures: lower than the word pictures around them
-  const hs = imgs.map(i => i.y1 - i.y0).sort((a, b) => a - b), medH = hs[Math.floor(hs.length / 2)] || 20;
   for (const i of imgs) {
     const h = i.y1 - i.y0, cy = (i.y0 + i.y1) / 2;
-    if (h < 0.75 * medH && i.x1 - i.x0 < 30 && cy > ruleY + 2 && cy < topY && cy > 62)
+    if (i.x1 - i.x0 >= 30 || cy <= ruleY + 2 || cy >= topY || cy <= 62) continue;
+    // smaller than the words of its line and level with their top (raised)
+    const line = imgs.filter(o => o !== i && o.y0 < cy && o.y1 > cy && o.y1 - o.y0 > h);
+    const lineH = line.length ? Math.max(...line.map(o => o.y1 - o.y0)) : medH, lineTop = line.length ? Math.max(...line.map(o => o.y1)) : i.y1;
+    if (h < 0.75 * Math.min(lineH, Math.max(medH, lineH)) && i.y1 >= lineTop - 0.25 * lineH)
       markers.push({ n: 0, x0: i.x0, x1: i.x1, y: i.y0, size: h, img: true });
   }
   // number them in reading order against the notes at the foot of the page
@@ -246,14 +300,15 @@ async function readPage(pdf, n, log = () => {}) {
     for (const s of stanzas) {
       const sz = s.lines[0].size, top = s.lines[0].y + 0.9 * sz;
       const bottom = s === stanzas[stanzas.length - 1] ? z.arBottom : s.lines[s.lines.length - 1].y - 0.55 * sz;
-      const left = imgs.filter(i => i.x1 < z.x0 + 6 && (i.y0 + i.y1) / 2 <= top && (i.y0 + i.y1) / 2 >= bottom);
+      const left = imgs.filter(i => (i.x0 + i.x1) / 2 < z.x0 && (i.y0 + i.y1) / 2 > ruleY + 2 && (i.y0 + i.y1) / 2 <= top && (i.y0 + i.y1) / 2 >= bottom);
       let ar = '', thumbUrl = '';
       const mk = markersIn(bottom, top);
       if (left.length) {
         const b = { x0: Math.min(...left.map(i => i.x0)) - 2, x1: Math.max(...left.map(i => i.x1)) + 2, y0: Math.min(...left.map(i => i.y0)) - 1, y1: Math.max(...left.map(i => i.y1)) + 1 };
         log(`page ${n}: reading the Arabic beside a stanza`);
         const arCross = lines.flatMap(l => l.gs.filter(g => g.ch === '\uFFFC' && g.x + g.w < z.x0 && g.y >= b.y0 - 2 && g.y <= b.y1));
-        ar = arText(await readArabic(crop(R, b.x0, b.y0, b.x1, b.y1, arCross.map(crossBox))), mk.filter(m => m.x1 < z.x0).map(m => toPx(m, b)),
+        const mkL = mk.filter(m => m.x1 < z.x0);   // the reference numbers are painted out and put back as {n}
+        ar = arText(await readArabic(crop(R, b.x0, b.y0, b.x1, b.y1, [...arCross.map(crossBox), ...mkL.map(m => ({ x0: m.x0 - 0.5, x1: m.x1 + 0.5, y0: m.y - 1, y1: m.y + m.size }))])), mkL.map(m => toPx(m, b)),
           arCross.map(g => ({ raw: '♱', cx: (g.x + g.w / 2) * SC - Math.floor(b.x0 * SC), cy: (H - (g.y + 0.3 * g.size)) * SC - Math.floor((H - b.y1) * SC) })));
         thumbUrl = thumb(R, b, 1.2);
       }
@@ -267,12 +322,14 @@ async function readPage(pdf, n, log = () => {}) {
   const free = b => {
     const cy = (b.y0 + b.y1) / 2;
     if (!inPage(b) || cy <= ruleY || inZone(cy)) return false;
-    return !zones.some(z => cy < z.bottom && cy >= z.arBottom && b.x1 < z.x0 + 6);
+    return !zones.some(z => cy < z.bottom && cy >= z.arBottom && (b.x0 + b.x1) / 2 < z.x0);
   };
   const rows = [];
   const addRow = (b, what) => {
     const bx = inBox((b.y0 + b.y1) / 2);
-    const r = rows.find(r => b.y0 < r.y1 - 2 && b.y1 > r.y0 + 2 && inBox((r.y0 + r.y1) / 2) === bx);
+    // the same line: the two overlap by a good part of the smaller one (lines of a paragraph can touch by a few points)
+    const same = r => Math.min(b.y1, r.y1) - Math.max(b.y0, r.y0) > 0.45 * Math.min(b.y1 - b.y0, r.y1 - r.y0);
+    const r = rows.find(r => same(r) && inBox((r.y0 + r.y1) / 2) === bx);
     if (r) { r.x0 = Math.min(r.x0, b.x0); r.x1 = Math.max(r.x1, b.x1); r.y0 = Math.min(r.y0, b.y0); r.y1 = Math.max(r.y1, b.y1); r.parts.push({ ...b, what }); }
     else rows.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, parts: [{ ...b, what }] });
   };
@@ -291,36 +348,68 @@ async function readPage(pdf, n, log = () => {}) {
   for (const r of rows) {
     const box = inBox((r.y0 + r.y1) / 2), h = r.y1 - r.y0, last = blocks[blocks.length - 1];
     const textHead = r.parts.some(p => p.what && p.what.ar && p.what.size >= 13.5);
-    if (last && last.box === box && !textHead && !last.textHead && last.y0 - r.y1 < 0.55 * h) { last.rows.push(r); last.y0 = Math.min(last.y0, r.y0); last.x0 = Math.min(last.x0, r.x0); last.x1 = Math.max(last.x1, r.x1); }
+    const lh = last ? last.rows[last.rows.length - 1].y1 - last.rows[last.rows.length - 1].y0 : 0;
+    if (last && last.box === box && !textHead && !last.textHead && last.y0 - r.y1 < 0.55 * h && Math.abs(h - lh) < 0.22 * Math.max(h, lh)) { last.rows.push(r); last.y0 = Math.min(last.y0, r.y0); last.x0 = Math.min(last.x0, r.x0); last.x1 = Math.max(last.x1, r.x1); }
     else blocks.push({ box, textHead, rows: [r], x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 });
   }
   if (window.__dbg) window.__dbg[n] = { cols: colLines.map(l => Math.round(l.y) + ':' + Math.round(l.x0) + '-' + Math.round(l.x1)), zones: zones.map(z => [z.bottom, z.top].map(Math.round).join('-')), markers: markers.map(m => m.n + '@' + Math.round(m.x0) + ',' + Math.round(m.y)), notes: noteNums.map(x => x.n), rows: rows.map(r => [r.y0, r.y1, r.x0, r.x1].map(Math.round).join(',')), blocks: blocks.map(b => [b.y0, b.y1, b.rows.length, !!b.box, b.textHead].join(',')) };
+  // a numbered section heading at the start of a line, e.g. "٧– تبريك الجهات"
+  const NUMHEAD = /^\s*[0-9\u0660-\u0669]{1,2}\s*[-–—]\s*\S/;
   for (const b of blocks) {
     const parts = b.rows.flatMap(r => r.parts);
     const syrParts = parts.filter(p => p.what === 'syr');
     for (const p of syrParts) p.syrText = await readSyriacLine(R, p);
-    const syr = [];
-    let ar;
+    // the block in pieces: normally one, but a numbered heading inside it starts a new piece
+    const pieces = [];
     if (b.textHead) {
       const mk = markersIn(b.y0, b.y1, b.x0, b.x1);
-      ar = tidySyr(parts.filter(p => (p.what && p.what.ar) || (p.what === 'syr' && p.syrText)).sort((a, c) => c.x1 - a.x1).map(p => p.what === 'syr' ? `⟦${p.syrText}⟧` : p.what.ar).join(' ')) + mk.map(m => ` {${m.n}}`).join('');
-      b.notes = mk.map(m => m.n);
-    }
-    else {
+      pieces.push({ ar: tidySyr(parts.filter(p => (p.what && p.what.ar) || (p.what === 'syr' && p.syrText)).sort((a, c) => c.x1 - a.x1).map(p => p.what === 'syr' ? `⟦${p.syrText}⟧` : p.what.ar).join(' ')) + mk.map(m => ` {${m.n}}`).join(''),
+        notes: mk.map(m => m.n), y0: b.y0, y1: b.y1, rows: b.rows.length, img: '' });
+    } else {
       log(`page ${n}: reading Arabic text`);
-      const bb = { x0: b.x0 - 3, x1: b.x1 + 3, y0: b.y0 - 2, y1: b.y1 + 2 };
-      const mk = markersIn(b.y0, b.y1, b.x0, b.x1);
-      const cv = crop(R, bb.x0, bb.y0, bb.x1, bb.y1, [...syrParts, ...mk.map(m => ({ x0: m.x0 - 0.5, x1: m.x1 + 0.5, y0: m.y - 1, y1: m.y + m.size }))]);
-      ar = arText(await readArabic(b.box ? whiten(cv) : cv, b.rows.length === 1), mk.map(m => toPx(m, bb)), syrPx(syrParts, bb));
-      b.notes = mk.map(m => m.n);
-      b.img = thumb(R, bb);
+      // line by line: the rows are already the lines of the text, and the reader is surest with one line at a time
+      const lines = [];
+      for (const row of b.rows) {
+        const tall = row.y1 - row.y0 > 1.8 * medH;
+        const bb = { x0: b.x0 - 3, x1: b.x1 + 3, y0: row.y0 - 1, y1: row.y1 + 1 };
+        const mk = markersIn(row.y0, row.y1, b.x0, b.x1).filter(m => (m.y + m.size / 2) >= row.y0 - 2 && m.y <= row.y1);
+        const sy = syrParts.filter(p => (p.y0 + p.y1) / 2 >= row.y0 && (p.y0 + p.y1) / 2 <= row.y1);
+        const cv = crop(R, bb.x0, bb.y0, bb.x1, bb.y1, [...sy, ...mk.map(m => ({ x0: m.x0 - 0.5, x1: m.x1 + 0.5, y0: m.y - 1, y1: m.y + m.size }))]);
+        if (b.box) whiten(cv);
+        // a picture holding several lines is cut at the gaps between them, each line read on its own
+        const k = tall ? Math.round((row.y1 - row.y0) / medH) : 1;
+        const bands = k > 1 ? cutBands(cv, k) : [[0, cv.height]];
+        for (const [a, z] of bands) {
+          const yTop = bb.y1 - a / SC, yBot = bb.y1 - z / SC;   // page coordinates of this line
+          const part = document.createElement('canvas'); part.width = cv.width; part.height = z - a;
+          part.getContext('2d').drawImage(cv, 0, a, cv.width, z - a, 0, 0, cv.width, z - a);
+          const pb = { ...bb, y0: yBot, y1: yTop };
+          const mk2 = mk.filter(m => m.y + m.size / 2 <= yTop && m.y + m.size / 2 >= yBot - 2), sy2 = sy.filter(p => (p.y0 + p.y1) / 2 <= yTop && (p.y0 + p.y1) / 2 >= yBot);
+          const t = arText(await readArabic(part, true), mk2.map(m => toPx(m, pb)), syrPx(sy2, pb));
+          lines.push({ t, notes: mk2.map(m => m.n), y0: Math.max(row.y0, yBot), y1: Math.min(row.y1, yTop) });
+        }
+      }
+      let cur = null;
+      lines.forEach((l, k) => {
+        const head = (k > 0 || lines.length > 1) && !b.box && NUMHEAD.test(l.t) && l.t.length < 70;
+        if (!cur || head || (cur.head && k > 0)) { cur = { lines: [], head }; pieces.push(cur); }
+        cur.lines.push(l);
+      });
+      for (const p of pieces) {
+        p.ar = p.lines.map(l => l.t).join('\n'); p.notes = p.lines.flatMap(l => l.notes);
+        p.y0 = Math.min(...p.lines.map(l => l.y0)); p.y1 = Math.max(...p.lines.map(l => l.y1)); p.rows = p.lines.length;
+        p.img = thumb(R, { x0: b.x0 - 3, x1: b.x1 + 3, y0: p.y0 - 2, y1: p.y1 + 2 });
+      }
     }
-    let kind = b.box ? 'rubric' : b.textHead ? 'heading' : 'para';
-    ar = ar.replace(/[\u200E\u200F\u202A-\u202E]/g, '');
-    if (kind === 'para' && b.rows.length === 1 && /^\s*\S{0,3}\s*[-–—]/.test(ar)) kind = 'heading';
-    if (kind === 'heading') for (let k = 0; k < 2; k++) ar = ar.replace(/^\s*[^\s⟦]{0,3}\s*[-–—]\s*/, '').replace(/^\s*[0-9\u0660-\u0669]{1,2}\s*[\/.]?\s+/, '');   // the book's numbering; the booklet numbers its own sections
-    if (kind === 'para' && b.rows.length === 1 && ar.length < 40 && b.x1 - b.x0 < (W - 110) * 0.6) kind = 'heading';
-    items.push({ kind, page: n, y: b.y1, ar, syr, img: b.img || '', notes: b.notes || [], size: b.textHead ? Math.max(...parts.filter(p => p.what && p.what.size).map(p => p.what.size)) : 0 });
+    for (const p of pieces) {
+      let ar = p.ar.replace(/[\u200E\u200F\u202A-\u202E]/g, '');
+      let kind = b.box ? 'rubric' : b.textHead || p.head ? 'heading' : 'para';
+      if (kind === 'para' && p.rows === 1 && /^\s*\S{0,3}\s*[-–—]/.test(ar)) kind = 'heading';
+      if (kind === 'heading') for (let k = 0; k < 2; k++) ar = ar.replace(/^\s*[^\s⟦]{0,3}\s*[-–—]\s*/, '').replace(/^\s*[0-9\u0660-\u0669]{1,2}\s*[\/.]?\s+/, '');   // the book's numbering; the booklet numbers its own sections
+      if (kind === 'para' && p.rows === 1 && ar.length < 40 && b.x1 - b.x0 < (W - 110) * 0.6) kind = 'heading';
+      if (arLetters(ar) < 2 && !/⟦/.test(ar)) continue;   // a stray mark, nothing to read
+      items.push({ kind, page: n, y: p.y1, ar, syr: [], unread: unreadable(ar), img: p.img || '', notes: p.notes || [], size: b.textHead ? Math.max(...parts.filter(q => q.what && q.what.size).map(q => q.what.size)) : 0 });
+    }
   }
 
   // ---- footnotes ----
@@ -349,6 +438,18 @@ async function readPage(pdf, n, log = () => {}) {
     }
   }
 
+  // a reference number drawn inside the picture of its word comes out stuck to the word ("فوس٨١"):
+  // digits right after a word that are one of this page's footnote numbers become the reference
+  const pageNotes = new Set(noteNums.map(x => x.n));
+  if (pageNotes.size) for (const it of items) {
+    if (it.kind === 'note' || !it.ar) continue;
+    it.ar = it.ar.replace(/([\u0621-\u064A.،؛:»"”)])([\u0660-\u0669\u06F0-\u06F9]{1,3})(?=[\s.،؛:]|$)/g, (m, pre, d) => {
+      const v = +digits(d);
+      if (!pageNotes.has(v)) return m;
+      if ((it.notes || []).includes(v)) return pre;   // already found as its own picture
+      (it.notes = it.notes || []).push(v); return `${pre} {${v}}`;
+    });
+  }
   R.cv.width = R.cv.height = 0; page.cleanup();   // give the page's memory back at once
   // page order: top to bottom, notes last
   items.sort((a, b) => (a.kind === 'note') - (b.kind === 'note') || b.y - a.y);
