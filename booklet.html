@@ -195,7 +195,7 @@
 <script src="read.js?v=2"></script>
 <script src="arabic-ocr.js?v=3"></script>
 <script src="booklet-pdf.js?v=3"></script>
-<script src="booklet.js?v=9"></script>
+<script src="booklet.js?v=10"></script>
 <script type="module">
 import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
@@ -308,13 +308,15 @@ const needsEnglish = it => doc.opts.lang !== 'ar' && inc(it) && it.ar && it.ar.t
 // ---------- Latin ----------
 const HALLEL = /ܗ̄ܘܗ̄/g;
 // abbreviations of the book, written exactly so: ܫ̄ܘ ܘ ܡ̄ܢ: , ܫ̄ܘ: , ܡ̄ܢ: , (ܓ)
-const ABBR = [[/ܫ\u0304?ܘ\u0304?\s*ܘ\s*ܡ\u0304?ܢ\u0304?\s*:/g, '\uE001'], [/ܫ\u0304ܘ\u0304?\s*:/g, '\uE002'], [/ܡ\u0304ܢ\u0304?\s*:/g, '\uE003'], [/\(\s*ܓ\s*\)/g, '\uE004']];
-const ABBR_OUT = { '\uE001': 'šubḥo w-men:', '\uE002': 'šubḥo:', '\uE003': 'men:', '\uE004': '(x3)' };
+const ABBR = [[/ܫ\u0304?ܘ\u0304?\s*ܘ\s*ܡ\u0304?ܢ\u0304?\s*:/g, '\uE001'], [/ܫ\u0304ܘ\u0304?\s*:/g, '\uE002'], [/ܡ\u0304ܢ\u0304?\s*:/g, '\uE003'], [/\(\s*ܓ\s*\)/g, '\uE004'],
+  // ܗ̄ standing alone (not in ܗ̄ܘܗ̄): hallelujah once
+  [/(?<![\u0710-\u072F])ܗ\u0304(?![\u0710-\u072F])/g, '\uE005']];
+const ABBR_OUT = { '\uE001': 'šubḥo w-men:', '\uE002': 'šubḥo:', '\uE003': 'men:', '\uE004': '(x3)', '\uE005': '<i>hallelujah</i>' };
 function latin(syr) {
   let s = syr.replace(/[܀]\s*$/, '').replace(/\u0640/g, '');
   for (const [re, ph] of ABBR) s = s.replace(re, ` ${ph} `);
   const parts = s.split(HALLEL);
-  const tr = p => p.split(/([\uE001-\uE004])/).map(x => ABBR_OUT[x] || (x.trim() ? SyriacTransliterate.transliterate(x.trim()) : '')).join(' ');
+  const tr = p => p.split(/([\uE001-\uE005])/).map(x => ABBR_OUT[x] || (x.trim() ? SyriacTransliterate.transliterate(x.trim()) : '')).join(' ');
   return parts.map(p => p.trim() ? tr(p.trim()) : '').reduce((a, p, i) => i ? `${a} <i>hallelujah w-hallelujah</i> ${p}` : p, '').replace(/\s+/g, ' ').trim().replace(/^\p{Ll}/u, c => c.toUpperCase());
 }
 // Syriac words inside the Arabic (⟦…⟧) go out in Latin, in brackets

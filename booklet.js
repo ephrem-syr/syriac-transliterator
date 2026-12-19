@@ -201,6 +201,11 @@ async function readPage(pdf, n, log = () => {}) {
     z.arBottom = z.bottom - 1.3 * s;   // the Arabic beside the column often runs one line further
     z.x0 = Math.min(...z.lines.map(l => l.x0)) - 3; z.x1 = Math.max(...z.lines.map(l => l.x1)) + 3;
   }
+  // ... but not into the next zone down: that line of Arabic belongs to the stanza beside it
+  for (const z of zones) {
+    const below = zones.filter(o => o !== z && o.lines[0].y < z.lines[z.lines.length - 1].y).map(o => o.lines[0].y + 0.9 * o.lines[0].size);
+    if (below.length) z.arBottom = Math.max(z.arBottom, Math.max(...below));
+  }
   const inZone = y => zones.find(z => y <= z.top && y >= z.bottom);
 
   // small numbers in the text layer, digit by digit (a number may share its line with a word)
@@ -298,9 +303,12 @@ async function readPage(pdf, n, log = () => {}) {
     }
     // Arabic translation beside each stanza
     for (const s of stanzas) {
-      const sz = s.lines[0].size, top = s.lines[0].y + 0.9 * sz;
-      const bottom = s === stanzas[stanzas.length - 1] ? z.arBottom : s.lines[s.lines.length - 1].y - 0.55 * sz;
-      const left = imgs.filter(i => (i.x0 + i.x1) / 2 < z.x0 && (i.y0 + i.y1) / 2 > ruleY + 2 && (i.y0 + i.y1) / 2 <= top && (i.y0 + i.y1) / 2 >= bottom);
+      // the lines with letters: dots under one line or vowels over the next can make a "line" of their own between stanzas
+      const lettered = s.lines.filter(l => (texts.get(l) || '').trim()), first = lettered[0] || s.lines[0], lastL = lettered[lettered.length - 1] || s.lines[s.lines.length - 1];
+      const sz = first.size, top = first.y + 0.9 * sz;
+      const bottom = s === stanzas[stanzas.length - 1] ? z.arBottom : lastL.y - 0.55 * sz;
+      // an instruction box below the hymn is not its translation
+      const left = imgs.filter(i => (i.x0 + i.x1) / 2 < z.x0 && (i.y0 + i.y1) / 2 > ruleY + 2 && !inBox((i.y0 + i.y1) / 2) && (i.y0 + i.y1) / 2 <= top && (i.y0 + i.y1) / 2 >= bottom);
       let ar = '', thumbUrl = '';
       const mk = markersIn(bottom, top);
       if (left.length) {
@@ -322,7 +330,7 @@ async function readPage(pdf, n, log = () => {}) {
   const free = b => {
     const cy = (b.y0 + b.y1) / 2;
     if (!inPage(b) || cy <= ruleY || inZone(cy)) return false;
-    return !zones.some(z => cy < z.bottom && cy >= z.arBottom && (b.x0 + b.x1) / 2 < z.x0);
+    return !zones.some(z => cy < z.bottom && cy >= z.arBottom && (b.x0 + b.x1) / 2 < z.x0 && !inBox(cy));
   };
   const rows = [];
   const addRow = (b, what) => {
