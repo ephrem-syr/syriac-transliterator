@@ -151,6 +151,9 @@
     <section class="step hidden" id="trans" aria-labelledby="s3">
       <div class="step-head"><h2 id="s3">3 · Translate with DeepL</h2><span class="muted" id="transcount"></span></div>
       <div class="step-body">
+        <label class="row" style="font-size:14px;margin:0 0 8px">Parts of at most <select id="o-part">
+          <option value="5000">5000 characters (DeepL's box)</option>
+          <option value="1000">1000 characters (shorter, easier to check)</option></select></label>
         <p class="muted" style="margin:0">Copy each part, paste it into <a href="https://www.deepl.com/translator#ar/en-gb/" target="_blank" rel="noopener">DeepL</a> (Arabic → English), copy the English back into the box below it and press <b>Use</b>. Keep the numbers in square brackets: they tell the page where each piece goes. Check the Arabic first in step 4 where numbers matter (the reader often gets digits wrong).</p>
         <div id="chunks"></div>
       </div>
@@ -237,7 +240,7 @@ $('readbtn').onclick = async () => {
 };
 window.bookletDoc = () => doc;   // for checking from the console
 function status(id, t, err) { $(id).textContent = t; $(id).classList.toggle('error', !!err); }
-function defaults() { return { lat: true, syr: false, en: false, ar: false, intro: true, end: true, refs: true, read: true, rub: true, hnotes: false, size: 10, cols: true, key: true, lang: 'tr' }; }
+function defaults() { return { lat: true, syr: false, en: false, ar: false, intro: true, end: true, refs: true, read: true, rub: true, hnotes: false, size: 10, cols: true, key: true, lang: 'tr', part: 5000 }; }
 // a project saved before the introduction, closing notes and references were separate choices: all three follow its one choice
 const withDefaults = o => ({ ...defaults(), ...(o && !('end' in o) && 'intro' in o ? { end: o.intro, refs: o.intro } : {}), ...o });
 
@@ -327,7 +330,7 @@ function start() {
   openStep(document.querySelector('.step'), false); openStep($('check'), false);
   const o = doc.opts;
   $('o-lat').checked = o.lat; $('o-syr').checked = o.syr; $('o-en').checked = o.en; $('o-ar').checked = !!o.ar; $('o-intro').checked = o.intro; $('o-end').checked = o.end; $('o-refs').checked = o.refs; $('o-read').checked = o.read;
-  $('o-rub').checked = o.rub; $('o-hnotes').checked = o.hnotes; $('o-size').value = o.size; $('o-lang').value = o.lang; $('o-cols').checked = o.cols; $('o-key').checked = o.key;
+  $('o-rub').checked = o.rub; $('o-hnotes').checked = o.hnotes; $('o-size').value = o.size; $('o-lang').value = o.lang; $('o-part').value = String(o.part); $('o-cols').checked = o.cols; $('o-key').checked = o.key;
   const t = doc.items.find(i => i.kind === 'title');
   $('o-title').value = doc.title || (t && (t.en || '')) || '';
   $('o-title').placeholder = t ? 'English title (book: ' + t.ar + ')' : 'Booklet title';
@@ -344,6 +347,8 @@ function showOpts() {
 }
 for (const [id, k] of [['o-lat', 'lat'], ['o-syr', 'syr'], ['o-en', 'en'], ['o-ar', 'ar'], ['o-intro', 'intro'], ['o-end', 'end'], ['o-refs', 'refs'], ['o-read', 'read'], ['o-rub', 'rub'], ['o-hnotes', 'hnotes'], ['o-cols', 'cols'], ['o-key', 'key']])
   $(id).onchange = () => { doc.opts[k] = $(id).checked; showOpts(); renderItems(); renderChunks(); preview(); autosave(); };
+// another size cuts long texts differently: halves of a text already back no longer fit, so they are sent again
+$('o-part').onchange = () => { doc.opts.part = +$('o-part').value; for (const it of doc.items) delete it.enParts; renderChunks(); autosave(); };
 $('o-lang').onchange = () => { doc.opts.lang = $('o-lang').value; renderItems(); renderChunks(); preview(); autosave(); };
 $('o-size').onchange = () => { doc.opts.size = +$('o-size').value || 10; preview(); autosave(); };
 $('o-title').oninput = () => { doc.title = $('o-title').value; preview(); autosave(); };
@@ -353,7 +358,7 @@ function renderChunks() {
   const pieces = doc.items.filter(needsEnglish), todo = pieces.filter(p => !(p.en || '').trim());
   $('transcount').textContent = countText();
   $('trans').classList.toggle('hidden', !pieces.length);
-  const chunks = []; let cur = [], len = 0;
+  const chunks = []; let cur = [], len = 0; const { CHUNK, PART } = limits();
   for (const p of todo) {
     const parts = splitText(forDeepL(p.ar), PART);
     parts.forEach((t, k) => {
@@ -383,7 +388,7 @@ function renderChunks() {
         if (!part) { it.en = en; continue; }
         // a long text sent in parts: the English is complete once every part is back
         it.enParts = { ...(it.enParts || {}), [part]: en };
-        const total = splitText(forDeepL(it.ar), PART).length;
+        const total = splitText(forDeepL(it.ar), limits().PART).length;
         if (Object.keys(it.enParts).length >= total) { it.en = Array.from({ length: total }, (_, k) => it.enParts[k + 1] || '').join(' '); delete it.enParts; }
       }
       d.querySelector('.msg').textContent = (n ? `${n} pieces added.` : got.length ? '' : 'No [numbers] found in the pasted text.') +
@@ -400,14 +405,18 @@ function parsePaste(t) {
   while ((m = re.exec(t))) if (m[3].trim()) out.push([+m[1], m[2] ? +m[2] : 0, m[3].trim()]);
   return out;
 }
-// DeepL's box takes 5000 characters: parts of at most CHUNK, one text split only when longer than PART
-const CHUNK = 4900, PART = 4500;
+// DeepL's box takes 5000 characters; the operator may choose 1000. Parts of at most CHUNK characters,
+// one text split only when longer than PART
+const limits = () => doc.opts.part === 1000 ? { CHUNK: 980, PART: 880 } : { CHUNK: 4900, PART: 4500 };
 const arabicShare = t => { const a = (t.match(/[\u0600-\u06FF]/g) || []).length, l = (t.match(/[A-Za-z]/g) || []).length; return a + l ? a / (a + l) : 0; };
 const countText = () => { const p = doc.items.filter(needsEnglish); return `${p.filter(x => (x.en || '').trim()).length} of ${p.length} translated`; };
 // a long text in parts of at most max characters, cut after a full sentence
 function splitText(t, max) {
   if (t.length <= max) return [t];
-  const sent = t.match(/[^.؟?!]+[.؟?!]+["»”)]*\s*(\{\d+\}\s*)?|[^.؟?!]+$/g) || [t], out = []; let cur = '';
+  let sent = t.match(/[^.؟?!]+[.؟?!]+["»”)]*\s*(\{\d+\}\s*)?|[^.؟?!]+$/g) || [t]; const out = []; let cur = '';
+  // a sentence longer than a part (possible with 1000): cut it after a comma, or else between words
+  const cut = (s, re) => s.length <= max ? [s] : (s.match(re) || [s]);
+  sent = sent.flatMap(s => cut(s, /[^،؛,;]+[،؛,;]+\s*|[^،؛,;]+$/g)).flatMap(s => cut(s, /\S+\s*/g));
   for (const s of sent) { if (cur && (cur + s).length > max) { out.push(cur.trim()); cur = ''; } cur += s; }
   if (cur.trim()) out.push(cur.trim());
   return out;
