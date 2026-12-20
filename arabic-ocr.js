@@ -212,13 +212,15 @@ function fixToken(t) {
   return m ? `(${m[2]})${m[1]}${m[3]}` : t;
 }
 
-// visual (left to right) → reading order; a run of digits stays left to right
-const NUM = /[0-9\u0660-\u0669\u06F0-\u06F9]+(?:[\/:.,\-\u2013\u060C][0-9\u0660-\u0669\u06F0-\u06F9]+)*/g;
+// visual (left to right) → reading order. As in Unicode's bidi rules, digits joined by / : . , ، make one run that
+// stays left to right; a dash does not join them, so in a range the runs follow the text right to left:
+// "٣١٧-٣٠٩ ص" on the page is "ص ٣٠٩-٣١٧" (pages 309 to 317), "٤٠-٣٩/١٩ يو" is "يو ٣٩/١٩-٤٠"
+const NUM = /[0-9\u0660-\u0669\u06F0-\u06F9]+(?:[\/:.,\u060C][0-9\u0660-\u0669\u06F0-\u06F9]+)*/g;
 const logical = s => [...s].reverse().join('').replace(NUM, m => [...m].reverse().join(''));
 
 
 // ---------- Bible references: chapter and verse must exist (verse counts from the Van Dyck Bible) ----------
-// the book writes "لو ١/٤٣" (Luke 1:43); in reading order the run comes out verse(s)/chapter: "٤٣/١", "١٢-١/٢"
+// the book writes verse/chapter: "لو ٤٣/١" (Luke 1:43), "يو ٣٩/١٩-٤٠" (John 19:39–40)
 const BOOKS = { 'تك': 'GEN', 'خر': 'EXO', 'لا': 'LEV', 'عد': 'NUM', 'تث': 'DEU', 'يش': 'JOS', 'قض': 'JDG', 'را': 'RUT', 'صم': 'SA', 'مل': 'KI', 'أخ': 'CH',
   'عز': 'EZR', 'نح': 'NEH', 'أس': 'EST', 'أي': 'JOB', 'أم': 'PRO', 'جا': 'ECC', 'نش': 'SOL', 'أش': 'ISA', 'إش': 'ISA', 'إر': 'JER', 'ار': 'JER', 'مرا': 'LAM',
   'حز': 'EZE', 'دا': 'DAN', 'هو': 'HOS', 'يوء': 'JOE', 'عا': 'AMO', 'عو': 'OBA', 'يون': 'JON', 'مي': 'MIC', 'نا': 'NAH', 'حب': 'HAB', 'صف': 'ZEP', 'حج': 'HAG',
@@ -228,10 +230,10 @@ const BOOKS = { 'تك': 'GEN', 'خر': 'EXO', 'لا': 'LEV', 'عد': 'NUM', 'ت�
 const NUMBERED = { SA: 2, KI: 2, CH: 2, CO: 2, TH: 2, TI: 2, PE: 2 };
 const AD = s => +[...s].map(c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).join('');
 function refOk(book, t) {
-  const m = t.match(/^([٠-٩]+)(?:[-–]([٠-٩]+))?\/([٠-٩]+)$/);
+  const m = t.match(/^([٠-٩]+)\/([٠-٩]+)(?:[-–]([٠-٩]+))?$/);
   if (!m) return null;
   const ch = verses[book]; if (!ch) return null;
-  const c = AD(m[3]), v1 = AD(m[1]), v2 = m[2] ? AD(m[2]) : v1;
+  const c = AD(m[2]), v1 = AD(m[1]), v2 = m[3] ? AD(m[3]) : v1;
   if (book === 'PSA') return c >= 1 && c <= 151;                 // psalm numbering differs between Bibles
   return c >= 1 && c <= ch.length && v1 >= 1 && v2 >= 1 && v1 <= ch[c - 1] && v2 <= ch[c - 1];
 }

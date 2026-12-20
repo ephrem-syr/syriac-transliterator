@@ -69,10 +69,12 @@ class Bucket(torch.utils.data.Sampler):     # batches of similar width
     def __len__(s): return len(s.ok)//BS
 if __name__=='__main__':
     random.seed(1); torch.manual_seed(1)
-    tr=DS(files(S+'/synth/train'),True)
+    tr=DS(sum((files(S+'/'+d) for d in os.environ.get('DATA','synth/train').split('+')),[]),True)
     dl=torch.utils.data.DataLoader(tr,batch_sampler=Bucket(tr),collate_fn=collate,num_workers=6,persistent_workers=True,multiprocessing_context='fork')
     first=iter(dl)                                    # fork the workers before torch starts its threads
-    net=model().to(dev); print('start',check(net),flush=True)
+    net=model()
+    if os.environ.get('INIT'): net.load_state_dict(torch.load(os.environ['INIT']))   # go on from an earlier fine-tuning
+    net=net.to(dev); print('start',check(net),flush=True)
     opt=torch.optim.AdamW(net.parameters(),lr=LR,weight_decay=1e-4); ctc=nn.CTCLoss(blank=0,zero_infinity=True)
     sch=torch.optim.lr_scheduler.LambdaLR(opt,lambda s:min(1,(s+1)/300)*0.5*(1+math.cos(math.pi*min(s,STEPS)/STEPS)))
     step=0; t0=time.time(); L=[]; best=None; log=[]

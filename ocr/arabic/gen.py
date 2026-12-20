@@ -10,6 +10,11 @@ SL='/System/Library/Fonts/Supplemental/'
 FONTS=[(SL+'Times New Roman.ttf',36,1),(SL+'Times New Roman Bold.ttf',4,1),('/Applications/Microsoft Word.app/Contents/Resources/DFonts/times.ttf',8,1),
  (SL+'Arial.ttf',14,.99),(SL+'Arial Bold.ttf',2,.99),(SL+'Al Nile.ttc',8,1.15),(SL+'Al Tarikh.ttc',6,1.18),(SL+'Damascus.ttc',5,1.05),(SL+'Baghdad.ttc',4,1.08),
  (SL+'Nadeem.ttc',4,1.09),(SL+'DecoTypeNaskh.ttc',4,1.47),(SL+'Muna.ttc',2,1.02),(SL+'AlBayan.ttc',3,1.13)]
+# MIX=naskh: the faces of Madedono's introductions stack ت/ن over ي and ج/ح/خ under the letter before (الّتي, بحسب,
+# الإنجيل); DecoType Naskh has these, so it gets a large share
+if os.environ.get('MIX')=='naskh':
+    W={'DecoTypeNaskh.ttc':36,'Times New Roman.ttf':22,'times.ttf':8,'Arial.ttf':8,'Al Nile.ttc':6,'Al Tarikh.ttc':4,'Damascus.ttc':3,'Baghdad.ttc':3,'Nadeem.ttc':3,'AlBayan.ttc':3,'Muna.ttc':1,'Times New Roman Bold.ttf':2,'Arial Bold.ttf':1}
+    FONTS=[(f,W[os.path.basename(f)],k) for f,_,k in FONTS]
 MARKS='\u064B\u064C\u064D\u064E\u064F\u0650\u0651\u0652\u0670'
 RJ=set('اأإآدذرزوؤةىء')          # letters that do not join to the next
 AR=re.compile(r'[\u0621-\u064A]')

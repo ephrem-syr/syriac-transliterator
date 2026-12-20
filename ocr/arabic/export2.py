@@ -1,8 +1,9 @@
 import sys,torch,numpy as np,onnxruntime as ort,onnx,os
 from onnx import numpy_helper
 sys.argv=['x','1','1','x']; exec(open('/private/tmp/claude-501/s/315233497950/scratchpad/tools/ft.py').read().split('if __name__')[0].replace("REALT={k:real(k) for k in TT}; REALD={k:real(k) for k in DT if k not in TT}","REALT={};REALD={}"))
-C=S+'/ck/c'
-sd=[torch.load(f'{C}_{k}.pt',map_location='cpu') for k in range(5000,9000,1000)]; avg={k:sum(s[k] for s in sd)/len(sd) for k in sd[0]}
+# CKS: the checkpoints to average, e.g. ck/d_2000.pt+ck/d_3000.pt (default: run c, steps 5000-8000)
+CKS=os.environ.get('CKS') or '+'.join(f'ck/c_{k}.pt' for k in range(5000,9000,1000))
+sd=[torch.load(S+'/'+f,map_location='cpu') for f in CKS.split('+')]; avg={k:sum(s[k] for s in sd)/len(sd) for k in sd[0]}
 _b=model(); base={k:v.detach() for k,v in _b.named_parameters()}
 sd0=sd[0]; avg={k:(v if k in base else sd0[k]) for k,v in avg.items()}
 m=onnx.load(S+'/pp/rec5_op13.onnx'); inits=list(m.graph.initializer); arrs=[numpy_helper.to_array(i) for i in inits]
