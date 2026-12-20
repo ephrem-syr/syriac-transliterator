@@ -133,9 +133,12 @@
             <label class="chk"><input type="checkbox" id="o-lat" checked> Latin transliteration</label>
             <label class="chk"><input type="checkbox" id="o-syr"> Syriac (Serto)</label>
             <label class="chk"><input type="checkbox" id="o-en"> Translation</label>
+            <label class="chk"><input type="checkbox" id="o-ar"> Original Arabic</label>
           </fieldset>
           <fieldset><legend>Also include</legend>
-            <label class="chk"><input type="checkbox" id="o-intro" checked> Introduction and closing notes, with references</label>
+            <label class="chk"><input type="checkbox" id="o-intro" checked> Introduction</label>
+            <label class="chk"><input type="checkbox" id="o-end" checked> Closing notes</label>
+            <label class="chk" id="w-refs"><input type="checkbox" id="o-refs" checked> References (footnotes) of the introduction and closing notes</label>
             <label class="chk"><input type="checkbox" id="o-read" checked> Readings and notes between the hymns</label>
             <label class="chk"><input type="checkbox" id="o-rub" checked> Instructions (the grey boxes)</label>
             <label class="chk"><input type="checkbox" id="o-hnotes"> Footnotes to the hymns</label>
@@ -157,6 +160,9 @@
     <section class="step hidden" id="trans" aria-labelledby="s3">
       <div class="step-head"><h2 id="s3">3 · Translate with DeepL</h2><span class="muted" id="transcount"></span></div>
       <div class="step-body">
+        <label class="row" style="font-size:14px;margin:0 0 8px">Parts of at most <select id="o-part">
+          <option value="5000">5000 characters (DeepL's box)</option>
+          <option value="1000">1000 characters (shorter, easier to check)</option></select></label>
         <p class="muted" style="margin:0">Copy each part, paste it into <a href="https://www.deepl.com/translator#ar/en-gb/" target="_blank" rel="noopener">DeepL</a> (Arabic → English), copy the English back into the box below it and press <b>Use</b>. Keep the numbers in square brackets: they tell the page where each piece goes. Check the Arabic first in step 4 where numbers matter (the reader often gets digits wrong).</p>
         <div id="chunks"></div>
       </div>
@@ -196,9 +202,9 @@
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <script src="transliterate.js?v=3"></script>
 <script src="read.js?v=2"></script>
-<script src="arabic-ocr.js?v=5"></script>
-<script src="booklet-pdf.js?v=2"></script>
-<script src="booklet.js?v=5"></script>
+<script src="arabic-ocr.js?v=6"></script>
+<script src="booklet-pdf.js?v=3"></script>
+<script src="booklet.js?v=18"></script>
 <script type="module">
 import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
@@ -247,7 +253,9 @@ $('readbtn').onclick = async () => {
 };
 window.bookletDoc = () => doc;   // for checking from the console
 function status(id, t, err) { $(id).textContent = t; $(id).classList.toggle('error', !!err); }
-function defaults() { return { lat: true, syr: false, en: false, intro: true, read: true, rub: true, hnotes: false, size: 10, cols: true, key: true, lang: 'tr' }; }
+function defaults() { return { lat: true, syr: false, en: false, ar: false, intro: true, end: true, refs: true, read: true, rub: true, hnotes: false, size: 10, cols: true, key: true, lang: 'tr', part: 5000 }; }
+// a project saved before the introduction, closing notes and references were separate choices: all three follow its one choice
+const withDefaults = o => ({ ...defaults(), ...(o && !('end' in o) && 'intro' in o ? { end: o.intro, refs: o.intro } : {}), ...o });
 
 // ---------- projects ----------
 $('save').onclick = () => {
@@ -257,7 +265,7 @@ $('save').onclick = () => {
 };
 $('proj').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { doc = JSON.parse(await f.text()); doc.opts = { ...defaults(), ...doc.opts }; status('readstatus', `Opened ${f.name}.`); start(); }
+  try { doc = JSON.parse(await f.text()); doc.opts = withDefaults(doc.opts); status('readstatus', `Opened ${f.name}.`); start(); }
   catch (err) { status('readstatus', 'This project could not be opened: ' + err.message, true); }
 };
 let saveTimer = 0;
@@ -275,13 +283,16 @@ function sections() {
   // a heading right before the introduction's text belongs to it
   for (let k = 0; k <= introEnd; k++) if (its[k].kind === 'heading') its[k].sec = 'intro';
 }
+// is this part of the book wanted: the introduction, the closing notes, or the rite itself
+const secWanted = it => it.sec === 'intro' ? doc.opts.intro : it.sec === 'end' ? doc.opts.end : true;
 function autoInclude(it) {
   const o = doc.opts, side = it.sec !== 'body';
+  if (it.unread) return false;   // a diagram or table the reader could not make sense of: left out unless ticked
   switch (it.kind) {
     case 'title': return true;
     case 'stanza': return true;
-    case 'heading': return (side ? o.intro : true) && hasContent(it);
-    case 'para': return side ? o.intro : o.read;
+    case 'heading': return secWanted(it) && hasContent(it);
+    case 'para': return side ? secWanted(it) : o.read;
     case 'rubric': return o.rub;
     case 'note': return false;   // decided by the texts that refer to them
   }
@@ -303,20 +314,22 @@ function noteUsed(n) {
   if (n.include === false) return false;
   return doc.items.some(it => it.kind !== 'note' && inc(it) && (it.notes || []).includes(n.n) && noteWanted(it)) || n.include === true;
 }
-function noteWanted(it) { const o = doc.opts; return it.sec !== 'body' ? o.intro : (it.kind === 'para' ? o.read : o.hnotes); }
+function noteWanted(it) { const o = doc.opts; return it.sec !== 'body' ? o.refs : (it.kind === 'para' ? o.read : o.hnotes); }
 // the translation is kept when the booklet shows the original Arabic, so switching back costs nothing
 const needsEnglish = it => doc.opts.lang !== 'ar' && inc(it) && it.ar && it.ar.trim() && (it.kind !== 'stanza' || doc.opts.en);
 
 // ---------- Latin ----------
 const HALLEL = /ܗ̄ܘܗ̄/g;
 // abbreviations of the book, written exactly so: ܫ̄ܘ ܘ ܡ̄ܢ: , ܫ̄ܘ: , ܡ̄ܢ: , (ܓ)
-const ABBR = [[/ܫ\u0304?ܘ\u0304?\s*ܘ\s*ܡ\u0304?ܢ\u0304?\s*:/g, '\uE001'], [/ܫ\u0304ܘ\u0304?\s*:/g, '\uE002'], [/ܡ\u0304ܢ\u0304?\s*:/g, '\uE003'], [/\(\s*ܓ\s*\)/g, '\uE004']];
-const ABBR_OUT = { '\uE001': 'šubḥo w-men:', '\uE002': 'šubḥo:', '\uE003': 'men:', '\uE004': '(x3)' };
+const ABBR = [[/ܫ\u0304?ܘ\u0304?\s*ܘ\s*ܡ\u0304?ܢ\u0304?\s*:/g, '\uE001'], [/ܫ\u0304ܘ\u0304?\s*:/g, '\uE002'], [/ܡ\u0304ܢ\u0304?\s*:/g, '\uE003'], [/\(\s*ܓ\s*\)/g, '\uE004'],
+  // ܗ̄ standing alone (not in ܗ̄ܘܗ̄): hallelujah once
+  [/(?<![\u0710-\u072F])ܗ\u0304(?![\u0710-\u072F])/g, '\uE005']];
+const ABBR_OUT = { '\uE001': 'šubḥo w-men:', '\uE002': 'šubḥo:', '\uE003': 'men:', '\uE004': '(x3)', '\uE005': '<i>hallelujah</i>' };
 function latin(syr) {
   let s = syr.replace(/[܀]\s*$/, '').replace(/\u0640/g, '');
   for (const [re, ph] of ABBR) s = s.replace(re, ` ${ph} `);
   const parts = s.split(HALLEL);
-  const tr = p => p.split(/([\uE001-\uE004])/).map(x => ABBR_OUT[x] || (x.trim() ? SyriacTransliterate.transliterate(x.trim()) : '')).join(' ');
+  const tr = p => p.split(/([\uE001-\uE005])/).map(x => ABBR_OUT[x] || (x.trim() ? SyriacTransliterate.transliterate(x.trim()) : '')).join(' ');
   return parts.map(p => p.trim() ? tr(p.trim()) : '').reduce((a, p, i) => i ? `${a} <i>hallelujah w-hallelujah</i> ${p}` : p, '').replace(/\s+/g, ' ').trim().replace(/^\p{Ll}/u, c => c.toUpperCase());
 }
 // Syriac words inside the Arabic (⟦…⟧) go out in Latin, in brackets
@@ -331,8 +344,8 @@ function start() {
   // once the book is read: reading folds away, the long list of texts starts closed
   openStep(document.querySelector('.step'), false); openStep($('check'), false);
   const o = doc.opts;
-  $('o-lat').checked = o.lat; $('o-syr').checked = o.syr; $('o-en').checked = o.en; $('o-intro').checked = o.intro; $('o-read').checked = o.read;
-  $('o-rub').checked = o.rub; $('o-hnotes').checked = o.hnotes; $('o-size').value = o.size; $('o-lang').value = o.lang; $('o-cols').checked = o.cols; $('o-key').checked = o.key;
+  $('o-lat').checked = o.lat; $('o-syr').checked = o.syr; $('o-en').checked = o.en; $('o-ar').checked = !!o.ar; $('o-intro').checked = o.intro; $('o-end').checked = o.end; $('o-refs').checked = o.refs; $('o-read').checked = o.read;
+  $('o-rub').checked = o.rub; $('o-hnotes').checked = o.hnotes; $('o-size').value = o.size; $('o-lang').value = o.lang; $('o-part').value = String(o.part); $('o-cols').checked = o.cols; $('o-key').checked = o.key;
   const t = doc.items.find(i => i.kind === 'title');
   $('o-title').value = doc.title || (t && (t.en || '')) || '';
   $('o-title').placeholder = t ? 'English title (book: ' + t.ar + ')' : 'Booklet title';
@@ -340,13 +353,17 @@ function start() {
 }
 // options that only matter with others are shown only then
 function showOpts() {
-  const o = doc.opts, langs = ['lat', 'syr', 'en'].filter(k => o[k]).length;
+  const o = doc.opts, langs = ['lat', 'syr', 'en', 'ar'].filter(k => o[k]).length;
   $('w-cols').classList.toggle('hidden', langs !== 1);
   $('w-key').classList.toggle('hidden', !o.lat);
+  // references only matter when the introduction or the closing notes go in and have footnotes
+  $('w-refs').classList.toggle('hidden', !(o.intro || o.end) || !doc.items.some(i => i.kind !== 'note' && i.sec !== 'body' && (i.notes || []).length));
   $('o-hnotes').closest('label').classList.toggle('hidden', !doc.items.some(i => i.kind === 'stanza' && (i.notes || []).length));
 }
-for (const [id, k] of [['o-lat', 'lat'], ['o-syr', 'syr'], ['o-en', 'en'], ['o-intro', 'intro'], ['o-read', 'read'], ['o-rub', 'rub'], ['o-hnotes', 'hnotes'], ['o-cols', 'cols'], ['o-key', 'key']])
+for (const [id, k] of [['o-lat', 'lat'], ['o-syr', 'syr'], ['o-en', 'en'], ['o-ar', 'ar'], ['o-intro', 'intro'], ['o-end', 'end'], ['o-refs', 'refs'], ['o-read', 'read'], ['o-rub', 'rub'], ['o-hnotes', 'hnotes'], ['o-cols', 'cols'], ['o-key', 'key']])
   $(id).onchange = () => { doc.opts[k] = $(id).checked; showOpts(); renderItems(); renderChunks(); preview(); autosave(); };
+// another size cuts long texts differently: halves of a text already back no longer fit, so they are sent again
+$('o-part').onchange = () => { doc.opts.part = +$('o-part').value; for (const it of doc.items) delete it.enParts; renderChunks(); autosave(); };
 $('o-lang').onchange = () => { doc.opts.lang = $('o-lang').value; renderItems(); renderChunks(); preview(); autosave(); };
 $('o-size').onchange = () => { doc.opts.size = +$('o-size').value || 10; preview(); autosave(); };
 $('o-title').oninput = () => { doc.title = $('o-title').value; preview(); autosave(); };
@@ -356,7 +373,7 @@ function renderChunks() {
   const pieces = doc.items.filter(needsEnglish), todo = pieces.filter(p => !(p.en || '').trim());
   $('transcount').textContent = countText();
   $('trans').classList.toggle('hidden', !pieces.length);
-  const chunks = []; let cur = [], len = 0;
+  const chunks = []; let cur = [], len = 0; const { CHUNK, PART } = limits();
   for (const p of todo) {
     const parts = splitText(forDeepL(p.ar), PART);
     parts.forEach((t, k) => {
@@ -386,7 +403,7 @@ function renderChunks() {
         if (!part) { it.en = en; continue; }
         // a long text sent in parts: the English is complete once every part is back
         it.enParts = { ...(it.enParts || {}), [part]: en };
-        const total = splitText(forDeepL(it.ar), PART).length;
+        const total = splitText(forDeepL(it.ar), limits().PART).length;
         if (Object.keys(it.enParts).length >= total) { it.en = Array.from({ length: total }, (_, k) => it.enParts[k + 1] || '').join(' '); delete it.enParts; }
       }
       d.querySelector('.msg').textContent = (n ? `${n} pieces added.` : got.length ? '' : 'No [numbers] found in the pasted text.') +
@@ -403,14 +420,18 @@ function parsePaste(t) {
   while ((m = re.exec(t))) if (m[3].trim()) out.push([+m[1], m[2] ? +m[2] : 0, m[3].trim()]);
   return out;
 }
-// DeepL's box takes 5000 characters: parts of at most CHUNK, one text split only when longer than PART
-const CHUNK = 4900, PART = 4500;
+// DeepL's box takes 5000 characters; the operator may choose 1000. Parts of at most CHUNK characters,
+// one text split only when longer than PART
+const limits = () => doc.opts.part === 1000 ? { CHUNK: 980, PART: 880 } : { CHUNK: 4900, PART: 4500 };
 const arabicShare = t => { const a = (t.match(/[\u0600-\u06FF]/g) || []).length, l = (t.match(/[A-Za-z]/g) || []).length; return a + l ? a / (a + l) : 0; };
 const countText = () => { const p = doc.items.filter(needsEnglish); return `${p.filter(x => (x.en || '').trim()).length} of ${p.length} translated`; };
 // a long text in parts of at most max characters, cut after a full sentence
 function splitText(t, max) {
   if (t.length <= max) return [t];
-  const sent = t.match(/[^.؟?!]+[.؟?!]+["»”)]*\s*(\{\d+\}\s*)?|[^.؟?!]+$/g) || [t], out = []; let cur = '';
+  let sent = t.match(/[^.؟?!]+[.؟?!]+["»”)]*\s*(\{\d+\}\s*)?|[^.؟?!]+$/g) || [t]; const out = []; let cur = '';
+  // a sentence longer than a part (possible with 1000): cut it after a comma, or else between words
+  const cut = (s, re) => s.length <= max ? [s] : (s.match(re) || [s]);
+  sent = sent.flatMap(s => cut(s, /[^،؛,;]+[،؛,;]+\s*|[^،؛,;]+$/g)).flatMap(s => cut(s, /\S+\s*/g));
   for (const s of sent) { if (cur && (cur + s).length > max) { out.push(cur.trim()); cur = ''; } cur += s; }
   if (cur.trim()) out.push(cur.trim());
   return out;
@@ -432,7 +453,7 @@ function renderItems() {
     if (filter === 'todo' && !(needsEnglish(it) && !(it.en || '').trim())) continue;
     const on = inc(it), d = document.createElement('div'); d.className = 'item' + (on ? '' : ' off');
     const sec = it.sec === 'intro' ? 'introduction' : it.sec === 'end' ? 'closing notes' : '';
-    d.innerHTML = `<div class="meta"><span class="kind">${KIND[it.kind]}${it.kind === 'note' ? ' ' + it.n : ''}</span><span>page ${it.page}${sec ? ' · ' + sec : ''}${it.notes && it.notes.length ? ' · notes ' + it.notes.join(', ') : ''}</span>
+    d.innerHTML = `<div class="meta"><span class="kind">${KIND[it.kind]}${it.kind === 'note' ? ' ' + it.n : ''}</span><span>page ${it.page}${sec ? ' · ' + sec : ''}${it.unread ? ' · <b class="warn">could not be read: left out (a diagram or table?) – compare with the page</b>' : ''}${it.notes && it.notes.length ? ' · notes ' + it.notes.join(', ') : ''}</span>
       ${it.kind === 'title' ? '' : `<label class="chk"><input type="checkbox" ${on ? 'checked' : ''}> include</label>`}</div><div class="fields"></div>`;
     const f = d.querySelector('.fields');
     const field = (label, cls, val, set, extra = '') => {
@@ -445,7 +466,7 @@ function renderItems() {
       const lw = field('Latin', '', stanzaLatin(it).replace(/<\/?i>/g, ''), v => { it.lat = v; }, it.lat != null ? '<button class="reset">from Syriac</button>' : '');
       lw.classList.add('latw');
       wireReset(lw, it);
-      if (doc.opts.en || it.en) { field('Arabic (book)', 'ar', it.ar, v => { it.ar = v; }); field('English', '', it.en, v => { it.en = v; }); }
+      if (doc.opts.en || doc.opts.ar || it.en) { field('Arabic (book)', 'ar', it.ar, v => { it.ar = v; }); field('English', '', it.en, v => { it.en = v; }); }
     } else {
       if (it.syr && it.syr.length) field('Syriac words', 'syr', it.syr.join('\n'), v => { it.syr = v.split('\n').map(s => s.trim()).filter(Boolean); });
       field('Arabic (book)', 'ar', it.ar, v => { it.ar = v; }, /⟦/.test(it.ar) ? '<span title="Syriac words stand in ⟦ ⟧; they go to DeepL and the booklet in Latin">⟦ ⟧ = Syriac</span>' : '');
@@ -483,7 +504,8 @@ function bookletHTML(word = false) {
   };
   const withRefs = (it, t) => esc(t).replace(/\s*\{(\d+)\}/g, (_, n) => ref(it, +n));
   const tidyEn = t => (t || '').replace(/\(\s*[0-9٠-٩]?\s*\)/g, '').replace(/\s{2,}/g, ' ').trim();
-  const cols = ['lat', 'en', 'syr'].filter(k => o[k]);
+  // hymn columns: Latin, translation, the book's Arabic, Syriac
+  const cols = ['lat', 'en', 'ar', 'syr'].filter(k => o[k]);
   // the texts of a piece as [text, isArabic], by the "Text in" choice
   const texts = it => {
     if (!it) return [];
@@ -496,7 +518,7 @@ function bookletHTML(word = false) {
     const ns = notesOrder.filter(n => !pendingNotes.includes(n) && !flushNotes.done.has(n));
     if (!ns.length) return '';
     ns.forEach(n => flushNotes.done.add(n));
-    return `<div class="notes">${ns.map(n => { const it = doc.items.find(i => i.kind === 'note' && i.n === n);
+    return `<div class="notes"${o.lang === 'ar' ? ' dir="rtl"' : ''}>${ns.map(n => { const it = doc.items.find(i => i.kind === 'note' && i.n === n);
       return texts(it).map(([t, ar], k) => `<p${ar ? ' dir="rtl" lang="ar"' : ''}>${k ? '' : `<sup>${noteNo.get(n)}</sup> `}${esc(tidyEn(t))}</p>`).join(''); }).join('')}</div>`;
   };
   flushNotes.done = new Set();
@@ -522,7 +544,7 @@ function bookletHTML(word = false) {
     if (it.kind === 'stanza') {
       open();
       const lat = stanzaLatin(it), end = it.ended ? ' <span class="end">❖</span>' : '', cross = it.cross ? '<span class="cross">✠</span> ' : '';
-      const cells = { lat: `<div class="lat">${cross}${lat}${end}</div>`, en: (o.lang === 'tr' ? [[tidyEn(it.en), false]] : texts(it)).map(([t, ar]) => `<div class="en"${ar ? ' dir="rtl" lang="ar"' : ''}>${cross}${withRefs(it, t || '')}${end}</div>`).join(''), syr: `<div class="syr" lang="syc" dir="rtl">${esc(it.syr.join(' '))}</div>` };
+      const cells = { lat: `<div class="lat">${cross}${lat}${end}</div>`, en: (o.lang === 'tr' || o.ar ? [[tidyEn(it.en), false]] : texts(it)).map(([t, ar]) => `<div class="en"${ar ? ' dir="rtl" lang="ar"' : ''}>${cross}${withRefs(it, t || '')}${end}</div>`).join(''), ar: `<div class="ar" dir="rtl" lang="ar">${cross}${withRefs(it, syrInline(it.ar).trim())}${end}</div>`, syr: `<div class="syr" lang="syc" dir="rtl">${it.cross ? '<span class="cross">✠</span> ' : ''}${esc(it.syr.join(' '))}</div>` };
       group.push(cols.map(c => cells[c]));
       continue;
     }
@@ -531,9 +553,16 @@ function bookletHTML(word = false) {
     if (it.kind === 'heading') {
       // number the sections of the rite; a heading followed straight by another heading is a heading over them, not numbered
       const next = flow[flow.indexOf(it) + 1];
-      const label = it.sec === 'body' && !(next && next.kind === 'heading') ? `${++num}- ` : '';
+      const no = it.sec === 'body' && !(next && next.kind === 'heading') ? ++num : 0;
       const words = /⟦/.test(it.ar) ? [] : (it.syr || []).map(s => latin(s)).filter(Boolean);
-      h += `<h2 class="${it.sec}">${label}${tx.map(([t, ar]) => ar ? `<span dir="rtl" lang="ar">${withRefs(it, t)}</span>` : withRefs(it, t)).join('<br>')}${words.length ? ` <span class="sw">(${words.join(', ')})</span>` : ''}</h2>`;
+      const sw = words.length ? ` <span class="sw">(${words.join(', ')})</span>` : '';
+      // one line per language: Arabic right to left, aligned right, numbered in Arabic digits on the right as in the book;
+      // the translation left to right
+      tx.forEach(([t, ar], k) => {
+        const label = no ? (ar ? `${String(no).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d])}- ` : `${no}- `) : '';
+        h += ar ? `<h2 class="${it.sec}${k ? ' second' : ''}" dir="rtl" lang="ar">${label}${withRefs(it, t)}${sw}</h2>`
+                : `<h2 class="${it.sec}${k ? ' second' : ''}">${label}${withRefs(it, t)}${sw}</h2>`;
+      });
     } else if (it.kind === 'rubric' || it.kind === 'para') {
       const cls = it.kind === 'rubric' ? 'rubric' : `para ${it.sec}`;
       for (const [t, ar] of tx) h += `<p class="${cls}"${ar ? ' dir="rtl" lang="ar"' : ''}>${withRefs(it, t)}</p>`;
@@ -555,6 +584,8 @@ body { margin: 0; font: ${sz}pt/1.45 "Noto Sans", Arial, sans-serif; }
 @media screen { body { padding: 13mm 12mm; } }
 h1 { font-size: ${sz * 1.6}pt; text-align: center; margin: 0 0 1.1em; font-weight: 600; break-after: avoid; }
 h2 { font-size: ${sz * 1.12}pt; font-weight: 600; margin: 1.1em 0 .45em; break-after: avoid; }
+h2.second { margin-top: -.25em; }
+.notes[dir=rtl] { margin-left: auto; }
 h2.intro, h2.end { font-style: italic; font-family: "Noto Serif", serif; font-weight: 400; font-size: ${sz * 1.15}pt; }
 h2 .sw { font-weight: 400; font-style: italic; }
 .para { margin: 0 0 .6em; text-align: justify; hyphens: auto; }
@@ -564,10 +595,11 @@ h2 .sw { font-weight: 400; font-style: italic; }
 .hymns { margin: 0 0 .4em; }
 .hymns.two { column-count: 2; column-gap: 6mm; }
 .st { break-inside: avoid; margin: 0 0 .65em; display: grid; gap: 4mm; }
-.c1 .st { display: block; } .c2 .st { grid-template-columns: 1fr 1fr; } .c3 .st { grid-template-columns: 1fr 1fr 1fr; gap: 3mm; }
-.en { font-style: italic; }
+.c1 .st { display: block; } .c2 .st { grid-template-columns: 1fr 1fr; } .c3 .st { grid-template-columns: 1fr 1fr 1fr; gap: 3mm; } .c4 .st { grid-template-columns: 1fr 1fr 1fr 1fr; gap: 2.5mm; }
+.en { font-style: italic; } .en[dir=rtl] { font-style: normal; }
 .syr { font-family: "Syr Serto", serif; font-size: ${sz * 1.45}pt; line-height: 1.55; direction: rtl; text-align: right; word-spacing: .15em; }
 .cross { font-size: .95em; } .end { font-size: .8em; }
+.syr .cross { font-family: "Noto Sans", sans-serif; font-size: .68em; }
 .notes { border-top: .5pt solid #888; width: 45%; margin: .8em 0 1em; padding-top: .3em; }
 .notes p { font-size: ${sz * .78}pt; margin: 0 0 .25em; font-style: italic; font-family: "Noto Serif", serif; }
 sup { font-size: .7em; line-height: 0; }
@@ -587,6 +619,7 @@ div.WordSection1 { page: WordSection1; }
 body, p, td, div { font-family: "Noto Sans", Arial, sans-serif; font-size: ${sz}pt; line-height: 1.35; }
 h1 { font-size: ${sz * 1.6}pt; text-align: center; font-weight: bold; margin: 0 0 12pt; }
 h2 { font-size: ${sz * 1.12}pt; font-weight: bold; margin: 12pt 0 4pt; page-break-after: avoid; }
+h2.second { margin-top: 0; }
 h2.intro, h2.end { font-style: italic; font-weight: normal; font-family: "Noto Serif", Georgia, serif; }
 .para { margin: 0 0 6pt; text-align: justify; }
 .para.intro, .para.end { font-family: "Noto Serif", Georgia, serif; font-style: italic; }
@@ -594,7 +627,7 @@ h2.intro, h2.end { font-style: italic; font-weight: normal; font-family: "Noto S
 [dir=rtl] { font-family: "Noto Naskh Arabic", "Arial", serif; text-align: right; }
 table.hy { width: 100%; border-collapse: collapse; margin: 0 0 4pt; }
 table.hy td { vertical-align: top; padding: 0 6pt 6pt 0; width: 50%; }
-.lat, .en { margin: 0 0 6pt; } .en { font-style: italic; }
+.lat, .en, .ar { margin: 0 0 6pt; } .en { font-style: italic; } .en[dir=rtl] { font-style: normal; }
 .syr { font-family: "Serto Mardin", "Serto Jerusalem", "Estrangelo Edessa", serif; font-size: ${sz * 1.45}pt; direction: rtl; text-align: right; }
 .notes { border-top: 0.5pt solid #888888; margin: 8pt 0 10pt; padding-top: 3pt; }
 .notes p { font-size: ${sz * .78}pt; margin: 0 0 2pt; font-style: italic; font-family: "Noto Serif", Georgia, serif; }
@@ -666,9 +699,12 @@ async function makeDocx() {
     else if (tag === 'H2') {
       const side = cls.contains('intro') || cls.contains('end');
       out.push(para(el, side ? { ...base, size: sz * 1.15, italic: true, font: F.serif } : { ...base, size: sz * 1.12, bold: true },
-        { keepNext: true, spacing: { before: 240, after: 80 } }));
+        { keepNext: true, keepLines: true, spacing: { before: cls.contains('second') ? 0 : 240, after: 80 } }));
     } else if (tag === 'P' && cls.contains('rubric')) {
-      out.push(para(el, { ...base, size: sz * .88, italic: true }, { shading: { type: D.ShadingType.CLEAR, fill: 'E4E4E4', color: 'auto' }, spacing: { before: 80, after: 140 } }));
+      // an instruction stays with what it introduces (a heading, the instruction and the first hymn move together, so Word
+      // does not page them back and forth)
+      const nx = el.nextElementSibling, keep = !!nx && (nx.tagName === 'TABLE' || nx.classList.contains('rubric'));
+      out.push(para(el, { ...base, size: sz * .88, italic: true }, { keepLines: true, keepNext: keep, shading: { type: D.ShadingType.CLEAR, fill: 'E4E4E4', color: 'auto' }, spacing: { before: 80, after: 140 } }));
     } else if (tag === 'P') {
       const side = cls.contains('intro') || cls.contains('end');
       out.push(para(el, side ? { ...base, italic: true, font: F.serif } : base, { alignment: el.getAttribute('dir') === 'rtl' ? undefined : D.AlignmentType.JUSTIFIED, ...after(6) }));
@@ -678,7 +714,7 @@ async function makeDocx() {
         return new D.TableRow({ cantSplit: true, children: tds.map(td => new D.TableCell({
           width: { size: Math.floor(100 / tds.length), type: D.WidthType.PERCENTAGE },
           margins: { right: 120 },
-          children: [...td.children].map(d => para(d, d.classList.contains('en') ? { ...base, italic: true } : base, after(6))).concat(td.children.length ? [] : [new D.Paragraph('')]),
+          children: [...td.children].map(d => para(d, d.classList.contains('en') ? { ...base, italic: true } : base, { ...after(6), keepLines: true })).concat(td.children.length ? [] : [new D.Paragraph('')]),
         })) });
       });
       out.push(new D.Table({ rows, width: { size: 100, type: D.WidthType.PERCENTAGE }, borders: noBorders }));
@@ -749,7 +785,7 @@ function gvShow() {
 $('gvsave').onclick = () => { const k = $('gvkey').value; if (!k.trim()) return; window.ArabicOCR.google.setKey(k); $('gvkey').value = ''; gvShow(); };
 $('gvdel').onclick = () => { window.ArabicOCR.google.setKey(''); gvShow(); };
 gvShow();
-try { const last = localStorage.getItem('booklet-last'); if (last) { const d = JSON.parse(last); $('readstatus').insertAdjacentHTML('beforeend', ` <button id="resume">Continue with ${esc(d.file || 'the last booklet')}</button>`); $('resume').onclick = () => { doc = d; doc.opts = { ...defaults(), ...doc.opts }; start(); }; } } catch {}
+try { const last = localStorage.getItem('booklet-last'); if (last) { const d = JSON.parse(last); $('readstatus').insertAdjacentHTML('beforeend', ` <button id="resume">Continue with ${esc(d.file || 'the last booklet')}</button>`); $('resume').onclick = () => { doc = d; doc.opts = withDefaults(doc.opts); start(); }; } } catch {}
 </script>
 </body>
 </html>

@@ -2,6 +2,7 @@
    Returns lines: {y, size, x0, x1, runs:[{x0,x1,script,text,glyphs}]}. Coordinates are PDF points, y up. */
 (() => {
 'use strict';
+const SYRFONT = /ephrem|meltho|serto|estrangel|syriani|syriac|edessa|nisibin|mardin|jerusalem|urhoy|kharput|malankara|midyat|batnan|talada|qenneshrin|antioch|goznia|mosul|turabdin|nasrani|madnhaya|adiabene|ctesiphon|karshon/i;
 const isSyr = c => /[\u0700-\u074F]/.test(c), isAr = c => /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(c);
 const scriptOf = s => (isSyr(s) ? 'syr' : isAr(s) ? 'ar' : /[A-Za-z]/.test(s) ? 'lat' : /\d|[\u0660-\u0669]/.test(s) ? 'num' : 'neutral');
 
@@ -41,6 +42,8 @@ async function glyphs(page, OPS) {
           const w = g.width * fm * size, adv = (w + cs + (g.isSpace ? ws : 0)) * hs;
           const m = mul(mul([1, 0, 0, 1, 0, rise], tm), ctm), sz = size * Math.hypot(m[0], m[1]) ;
           if (/wingding|dingbat|symbol/i.test(name)) { if (g.width > 0) out.push({ x: m[4], y: m[5], w: w * Math.hypot(m[0], m[1]), size: sz, ch: '\uFFFC', font: name }); }
+          // a cross written as a character: ÷ in the Syriac fonts (Ephrem, Meltho…), or one of the cross signs
+          else if (g.unicode && (/^[♰♱✠✝✞†]$/.test(g.unicode) || (g.unicode === '÷' && SYRFONT.test(name)))) out.push({ x: m[4], y: m[5], w: w * Math.hypot(m[0], m[1]), size: sz, ch: '\uFFFC', font: name });
           else if (g.unicode && !g.unicode.trim()) out.push({ x: m[4], y: m[5], w: w * Math.hypot(m[0], m[1]), size: sz, ch: ' ', font: name });
           else if (g.unicode) out.push({ x: m[4], y: m[5], w: w * Math.hypot(m[0], m[1]) / 1 * (1), size: sz, ch: g.unicode, font: name });
           else if (!g.unicode && g.fontChar) out.push({ x: m[4], y: m[5], w: w * Math.hypot(m[0], m[1]), size: sz, ch: '\uFFFC', font: name });   // symbol without text (a cross)
