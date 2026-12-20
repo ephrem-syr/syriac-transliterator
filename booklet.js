@@ -113,7 +113,8 @@ async function readSyriacLine(R, b) {
   return clean(await O().readLine(g, 'scans'));
 }
 // brackets the book put round a Syriac word are dropped: the booklet puts its own round it
-const tidySyr = t => balance(t.replace(/\s[-–—]\s*(?=⟦)/g, ' ').replace(/[()\[\]﴾﴿]+\s*(?=⟦)/g, '').replace(/(⟧)\s*[()\[\]﴾﴿]+/g, '$1 ').replace(/\(\s*\)|\)\s*\(/g, ' ').replace(/(^|\s)['"‘’“”]{1,2}(?=\s|$)/g, '$1').replace(/[ \t]{2,}/g, ' ').trim());
+// a bracket right after a Syriac word is kept when it opens words closed further on the line
+const tidySyr = t => balance(t.replace(/\s[-–—]\s*(?=⟦)/g, ' ').replace(/[()\[\]﴾﴿]+\s*(?=⟦)/g, '').replace(/(⟧)\s*[()\[\]﴾﴿]+(?=([^\n]*))/g, (m, k, rest) => /^[^()⟦]*\)/.test(rest) ? k + ' (' : k + ' ').replace(/\(\s*\)|\)\s*\(/g, ' ').replace(/(^|\s)['"‘’“”]{1,2}(?=\s|$)/g, '$1').replace(/[ \t]{2,}/g, ' ').trim());
 // an opened bracket the reader lost the end of is closed (before a footnote marker at the end)
 function balance(t) {
   let open = 0; for (const c of t) { if (c === '(') open++; else if (c === ')' && open) open--; }
@@ -146,6 +147,10 @@ async function readPage(pdf, n, log = () => {}) {
   const { W, H } = R, items = [];
   const imgs = shapes.filter(s => s.img && s.x1 - s.x0 > 1.5 && s.y1 - s.y0 > 4);
   const rects = shapes.filter(s => !s.img);
+  // a picture whose line runs on under a hymn's Syriac column belongs to a full-width text, not to the hymn's Arabic
+  const wide = (i, z) => (i.y0 + i.y1) / 2 < z.bottom && imgs.some(j => (j.x0 + j.x1) / 2 > z.x0 + 4 && (j.x0 + j.x1) / 2 < z.x1 - 4 && Math.min(i.y1, j.y1) - Math.max(i.y0, j.y0) > 0.5 * Math.min(i.y1 - i.y0, j.y1 - j.y0));
+  // the upright sides of a framed box: painted out before reading, or the reader takes them for brackets
+  const thin = rects.filter(r => r.x1 - r.x0 < 2.5 && r.y1 - r.y0 > 15).map(r => ({ x0: r.x0 - 0.8, x1: r.x1 + 0.8, y0: r.y0 - 0.8, y1: r.y1 + 0.8 }));
   // running header: a text line near the top in a small size; everything above it (and the page number) is skipped
   const head = lines.filter(l => l.y > H * 0.85 && l.size < 15 && l.runs.some(r => r.script === 'ar')).sort((a, b) => a.y - b.y)[0];
   const topY = head ? head.y - 4 : H - 50;
@@ -308,7 +313,7 @@ async function readPage(pdf, n, log = () => {}) {
       const sz = first.size, top = first.y + 0.9 * sz;
       const bottom = s === stanzas[stanzas.length - 1] ? z.arBottom : lastL.y - 0.55 * sz;
       // an instruction box below the hymn is not its translation
-      const left = imgs.filter(i => (i.x0 + i.x1) / 2 < z.x0 && (i.y0 + i.y1) / 2 > ruleY + 2 && !inBox((i.y0 + i.y1) / 2) && (i.y0 + i.y1) / 2 <= top && (i.y0 + i.y1) / 2 >= bottom);
+      const left = imgs.filter(i => (i.x0 + i.x1) / 2 < z.x0 && (i.y0 + i.y1) / 2 > ruleY + 2 && !inBox((i.y0 + i.y1) / 2) && (i.y0 + i.y1) / 2 <= top && (i.y0 + i.y1) / 2 >= bottom && !wide(i, z));
       let ar = '', thumbUrl = '';
       const mk = markersIn(bottom, top);
       if (left.length) {
@@ -330,7 +335,7 @@ async function readPage(pdf, n, log = () => {}) {
   const free = b => {
     const cy = (b.y0 + b.y1) / 2;
     if (!inPage(b) || cy <= ruleY || inZone(cy)) return false;
-    return !zones.some(z => cy < z.bottom && cy >= z.arBottom && (b.x0 + b.x1) / 2 < z.x0 && !inBox(cy));
+    return !zones.some(z => cy < z.bottom && cy >= z.arBottom && (b.x0 + b.x1) / 2 < z.x0 && !inBox(cy) && !wide(b, z));
   };
   const rows = [];
   const addRow = (b, what) => {
@@ -342,9 +347,13 @@ async function readPage(pdf, n, log = () => {}) {
     else rows.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, parts: [{ ...b, what }] });
   };
   for (const i of imgs) if (free(i)) addRow(i, 'img');
+  // the vowel marks above a Syriac line can come out as a line of their own: they are left to the line they belong to
+  const syrRuns = lines.flatMap(l => l.runs.filter(r => r.script === 'syr').map(r => ({ l, r })));
+  const vowelsOnly = (l, r) => syrRuns.some(o => o.r !== r && o.l.y < l.y && l.y - o.l.y < 0.8 * o.l.size && Math.min(r.x1, o.r.x1) - Math.max(r.x0, o.r.x0) > 0.5 * (r.x1 - r.x0) && syrLetters(o.r.text) > syrLetters(r.text));
   for (const l of lines) {
     if (l.y >= topY || l.y < 62 || l.y < ruleY || inZone(l.y)) continue;
     for (const r of l.runs) {
+      if (r.script === 'syr' && vowelsOnly(l, r)) continue;
       const b = { x0: r.x0, x1: r.x1, y0: l.y - 0.25 * l.size, y1: l.y + 0.8 * l.size };
       if (r.script === 'ar') addRow(b, { ar: r.text, size: l.size });
       else if (r.script === 'syr' && syrLetters(r.text) >= 2) addRow({ ...b, y0: l.y - 0.45 * l.size, y1: l.y + 1.05 * l.size }, 'syr');
@@ -382,7 +391,7 @@ async function readPage(pdf, n, log = () => {}) {
         const bb = { x0: b.x0 - 3, x1: b.x1 + 3, y0: row.y0 - 1, y1: row.y1 + 1 };
         const mk = markersIn(row.y0, row.y1, b.x0, b.x1).filter(m => (m.y + m.size / 2) >= row.y0 - 2 && m.y <= row.y1);
         const sy = syrParts.filter(p => (p.y0 + p.y1) / 2 >= row.y0 && (p.y0 + p.y1) / 2 <= row.y1);
-        const cv = crop(R, bb.x0, bb.y0, bb.x1, bb.y1, [...sy, ...mk.map(m => ({ x0: m.x0 - 0.5, x1: m.x1 + 0.5, y0: m.y - 1, y1: m.y + m.size }))]);
+        const cv = crop(R, bb.x0, bb.y0, bb.x1, bb.y1, [...thin, ...sy, ...mk.map(m => ({ x0: m.x0 - 0.5, x1: m.x1 + 0.5, y0: m.y - 1, y1: m.y + m.size }))]);
         if (b.box) whiten(cv);
         // a picture holding several lines is cut at the gaps between them, each line read on its own
         const k = tall ? Math.round((row.y1 - row.y0) / medH) : 1;
@@ -398,7 +407,10 @@ async function readPage(pdf, n, log = () => {}) {
         }
       }
       let cur = null;
+      // a numbered list (three or more numbered lines, as in a table of the rite's parts): one item per piece, none a heading
+      const numbered = lines.filter(l => NUMHEAD.test(l.t)).length, list = numbered >= 3 && numbered * 2 >= lines.length;
       lines.forEach((l, k) => {
+        if (list) { if (!cur || NUMHEAD.test(l.t)) { cur = { lines: [], list: true }; pieces.push(cur); } cur.lines.push(l); return; }
         const head = (k > 0 || lines.length > 1) && !b.box && NUMHEAD.test(l.t) && l.t.length < 70;
         if (!cur || head || (cur.head && k > 0)) { cur = { lines: [], head }; pieces.push(cur); }
         cur.lines.push(l);
@@ -412,9 +424,10 @@ async function readPage(pdf, n, log = () => {}) {
     for (const p of pieces) {
       let ar = p.ar.replace(/[\u200E\u200F\u202A-\u202E]/g, '');
       let kind = b.box ? 'rubric' : b.textHead || p.head ? 'heading' : 'para';
-      if (kind === 'para' && p.rows === 1 && /^\s*\S{0,3}\s*[-–—]/.test(ar)) kind = 'heading';
+      if (kind === 'para' && !p.list && p.rows === 1 && /^\s*\S{0,3}\s*[-–—]/.test(ar)) kind = 'heading';
+      if (kind === 'heading') ar = ar.replace(/^[\s\u064B-\u0652]+/, '');   // a stray vowel mark before the first letter
       if (kind === 'heading') for (let k = 0; k < 2; k++) ar = ar.replace(/^\s*[^\s⟦]{0,3}\s*[-–—]\s*/, '').replace(/^\s*[0-9\u0660-\u0669]{1,2}\s*[\/.]?\s+/, '');   // the book's numbering; the booklet numbers its own sections
-      if (kind === 'para' && p.rows === 1 && ar.length < 40 && b.x1 - b.x0 < (W - 110) * 0.6) kind = 'heading';
+      if (kind === 'para' && !p.list && p.rows === 1 && !/^\s*[^\s:⟦]+\s*:/.test(ar) && ar.length < 40 && b.x1 - b.x0 < (W - 110) * 0.6) kind = 'heading';
       if (arLetters(ar) < 2 && !/⟦/.test(ar)) continue;   // a stray mark, nothing to read
       items.push({ kind, page: n, y: p.y1, ar, syr: [], unread: unreadable(ar), img: p.img || '', notes: p.notes || [], size: b.textHead ? Math.max(...parts.filter(q => q.what && q.what.size).map(q => q.what.size)) : 0 });
     }
