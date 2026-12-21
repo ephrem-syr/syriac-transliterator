@@ -1,13 +1,18 @@
-arabic_waraqa.onnx
+arabic_waraqa.onnx and arabic_waraqa_chars.json
 
 The Arabic text-line reader of Waraqa (https://github.com/ieasybooks/waraqa,
 https://huggingface.co/ieasybooks-org/waraqa), model v1.onnx.
 Changed: the weights were fine-tuned with Waraqa's own trainer on about 5,000 printed lines from Syriac
 liturgy books (Arabic text), read by Waraqa v1 and kept only where every letter was read with high
 confidence and every word was known. Large weights are stored as FP16 (Waraqa's train/quantize.py, fp16w).
-The model's metadata version is "v1-madedono".
+The model's metadata version is "v1-madedono". arabic_waraqa_chars.json is the alphabet from its metadata.
 
 Licensed under the Apache License, Version 2.0 (full text below). Waraqa's NOTICE file follows.
+
+bible_verses.json
+
+The number of verses in each chapter of the Arabic Van Dyck Bible (Smith & Van Dyck, 1865), as published by eBible.org
+(arb-vd), which marks it Public Domain: https://ebible.org/details.php?id=arb-vd
 
 ---- NOTICE ----
 Waraqa

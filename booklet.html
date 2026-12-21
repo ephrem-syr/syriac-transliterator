@@ -51,7 +51,7 @@
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
   button:focus-visible, .btn:focus-within, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .btn input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-  input[type=number], input[type=text], input[type=password] { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+  input[type=number], input[type=text] { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
   input[type=number] { width: 70px; }
   label.chk { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; cursor: pointer; }
   .muted { color: var(--muted); font-size: 13px; }
@@ -111,16 +111,7 @@
           <progress id="prog" class="hidden" max="1" value="0"></progress>
           <label class="btn" title="Continue with a project saved earlier">Open saved project<input type="file" id="proj" accept=".json,application/json"></label>
         </div>
-        <p class="status" id="readstatus" aria-live="polite">Reading takes about two seconds a page. The Syriac reader (16 MB) and the Arabic reader (8 MB) are downloaded the first time.</p>
-        <details id="gv">
-          <summary>Read the Arabic with Google Cloud Vision <span class="muted" id="gvstate"></span></summary>
-          <p class="muted">With your own Google Cloud Vision API key, the Arabic is read by Google; the Syriac is still read here. Each page with Arabic on it costs one request. The key is kept in this browser only: it is not part of the site and is sent only to Google. The page images go to Google when it is used.</p>
-          <div class="row">
-            <input type="password" id="gvkey" placeholder="API key" autocomplete="off" spellcheck="false" style="flex:1;min-width:220px">
-            <button id="gvsave">Save key</button><button id="gvdel">Remove key</button>
-          </div>
-          <p class="status" id="gvmsg" aria-live="polite"></p>
-        </details>
+        <p class="status" id="readstatus" aria-live="polite">Reading takes about two seconds a page. The Syriac reader (16 MB) and the Arabic reader (24 MB) are downloaded the first time.</p>
       </div>
     </section>
 
@@ -195,16 +186,16 @@
   </div>
 
   <footer>
-    <p>Syriac is read with the Serto reader of this site, Arabic with PaddleOCR's Arabic reader, fine-tuned for printed liturgy books, or with Google Cloud Vision if you save your own key. Both make mistakes: check the hymns and especially numbers and Bible references before printing.</p>
+    <p>Syriac is read with the Serto reader of this site, Arabic with the Waraqa reader, fine-tuned for printed liturgy books. Both make mistakes: check the hymns and especially numbers and Bible references before printing.</p>
   </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <script src="transliterate.js?v=3"></script>
 <script src="read.js?v=2"></script>
-<script src="arabic-ocr.js?v=6"></script>
+<script src="arabic-ocr.js?v=7"></script>
 <script src="booklet-pdf.js?v=3"></script>
-<script src="booklet.js?v=18"></script>
+<script src="booklet.js?v=19"></script>
 <script type="module">
 import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
@@ -245,11 +236,7 @@ $('readbtn').onclick = async () => {
     status('readstatus', `Read ${to - from + 1} pages in ${Math.round((performance.now() - t0) / 1000)} s: ${items.filter(i => i.kind === 'stanza').length} hymn stanzas, ${items.filter(i => i.kind !== 'stanza').length} other pieces.`);
     start(); autosave();
   } catch (err) { console.error(err); status('readstatus', 'Reading failed: ' + err.message, true); }
-  finally {
-    $('readbtn').disabled = false; $('prog').classList.add('hidden'); gvShow();
-    const G = window.ArabicOCR.google;
-    if (G.key() && G.error) { $('gv').open = true; $('readstatus').insertAdjacentText('beforeend', ' Google Cloud Vision did not work, so the Arabic was read by the built-in reader.'); }
-  }
+  finally { $('readbtn').disabled = false; $('prog').classList.add('hidden'); }
 };
 window.bookletDoc = () => doc;   // for checking from the console
 function status(id, t, err) { $(id).textContent = t; $(id).classList.toggle('error', !!err); }
@@ -774,17 +761,6 @@ $('a5').onchange = async e => {
 };
 
 // resume the last project after a reload
-// Google Cloud Vision key: kept in this browser only
-function gvShow() {
-  const G = window.ArabicOCR && window.ArabicOCR.google; if (!G) return;
-  const n = G.used();
-  $('gvstate').textContent = G.error ? '· not working, the built-in reader is used' : G.key() ? '· on' : '· off';
-  $('gvmsg').textContent = G.error ? 'Google answered: ' + G.error : G.key() ? `Arabic is read by Google. Requests sent from this browser this month: ${n}.` : 'No key saved: the Arabic is read by the built-in reader.';
-  $('gvmsg').classList.toggle('error', !!G.error);
-}
-$('gvsave').onclick = () => { const k = $('gvkey').value; if (!k.trim()) return; window.ArabicOCR.google.setKey(k); $('gvkey').value = ''; gvShow(); };
-$('gvdel').onclick = () => { window.ArabicOCR.google.setKey(''); gvShow(); };
-gvShow();
 try { const last = localStorage.getItem('booklet-last'); if (last) { const d = JSON.parse(last); $('readstatus').insertAdjacentHTML('beforeend', ` <button id="resume">Continue with ${esc(d.file || 'the last booklet')}</button>`); $('resume').onclick = () => { doc = d; doc.opts = withDefaults(doc.opts); start(); }; } } catch {}
 </script>
 </body>

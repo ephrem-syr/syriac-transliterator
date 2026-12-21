@@ -1,3 +1,6 @@
+These scripts trained the PaddleOCR reader the site used before Waraqa's. The site part (arabic-ocr.js and
+models/arabic_rec.onnx, arabic_rec_chars.json, arabic_words.txt) is on the branch archive/arabic-ocr-paddle.
+
 Fine-tuning PaddleOCR's Arabic reader for arabic-ocr.js (December 2026). Scripts expect a work folder S
 (set at the top of each script) holding:
   pp/rec5.onnx, pp/rec5.yml   arabic_PP-OCRv5_mobile_rec_onnx from Hugging Face (inference.onnx, inference.yml)
