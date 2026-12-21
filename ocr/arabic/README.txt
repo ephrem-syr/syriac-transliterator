@@ -1,3 +1,6 @@
+These scripts trained the PaddleOCR reader the site used before Waraqa's. The site part (arabic-ocr.js and
+models/arabic_rec.onnx, arabic_rec_chars.json, arabic_words.txt) is on the branch archive/arabic-ocr-paddle.
+
 Fine-tuning PaddleOCR's Arabic reader for arabic-ocr.js (December 2026). Scripts expect a work folder S
 (set at the top of each script) holding:
   pp/rec5.onnx, pp/rec5.yml   arabic_PP-OCRv5_mobile_rec_onnx from Hugging Face (inference.onnx, inference.yml)
@@ -15,3 +18,8 @@ Lessons: frame synthetic lines like the page reader (band ~2x font size, letters
 ligatures (stacked lam-meem, fa-ya) that the Mac's Times New Roman lacks, so other Naskh faces are mixed in;
 fork data-loader workers before torch uses threads; few batch widths or MPS recompiles and eats memory.
 Result on 164 Madedono lines: character errors 3.8% -> 0.9%, words 18% -> 5%, numbers 190/251 -> 250/251.
+Options added later: gen.py with MIX=naskh (DecoType Naskh 36%); ft.py with INIT=checkpoint (go on from an earlier
+run) and DATA=dir+dir; export2.py with CKS=ck/x_1000.pt+... (which checkpoints to average).
+Tried (Dec 2026): 1000 steps on 50k MIX=naskh lines from run c. It made things worse (164 lines: words 6.4% -> 7.9% held;
+pages 443-446: 5.8% -> 6.4%). The book's stacked ligatures (الّتي read الي, بحسب read بجحسب) come from a Windows Naskh face
+that no Mac font matches: the model reads DecoType lines almost perfectly, so more synthetic Naskh does not help.

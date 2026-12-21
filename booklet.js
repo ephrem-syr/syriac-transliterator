@@ -73,8 +73,8 @@ function thumb(R, b, scale = 1.6) {
 }
 
 // ---------- reading ----------
-// Arabic: PaddleOCR's Arabic line reader, fine-tuned for printed liturgy books (arabic-ocr.js)
-const readArabic = (cv, oneLine = false) => window.ArabicOCR.read(cv, oneLine);
+// Arabic: Waraqa's line reader, fine-tuned for printed liturgy books (arabic-ocr.js)
+const readArabic = (cv, oneLine = false, digits = false) => window.ArabicOCR.read(cv, oneLine, digits);
 function arText(data, markers = [], syrWords = []) {
   // lines of words; footnote markers (canvas px) go after the word they follow
   const lines = [];
@@ -96,9 +96,11 @@ function arText(data, markers = [], syrWords = []) {
     if (!best) continue;
     // in right-to-left text the marker stands just left of its word: the word with the smallest left edge right of the marker
     let k = -1, kx = 1e9;
-    best.l.words.forEach((w, i) => { if (!w.text.startsWith('⟦') && w.text !== '♱' && w.bbox.x0 >= m.cx - 4 && w.bbox.x0 < kx) { kx = w.bbox.x0; k = i; } });
+    best.l.words.forEach((w, i) => { const x = w.left ?? w.bbox.x0; if (!w.text.startsWith('⟦') && w.text !== '♱' && x >= m.cx - 4 && x < kx) { kx = x; k = i; } });
     if (k < 0) k = best.words.length - 1;
-    best.words[k] += ` {${m.n}}`;
+    // punctuation read with the word but standing left of the marker comes after it
+    const w = best.l.words[k], tail = w && w.left !== undefined && w.bbox.x0 < m.cx - 4 && best.words[k] === w.text ? w.text.match(/[^\p{L}\p{N}]*$/u)[0] : '';
+    best.words[k] = best.words[k].slice(0, best.words[k].length - tail.length) + ` {${m.n}}` + (tail && ' ' + tail);
   }
   return tidySyr(stripTashkil(out.map(o => o.words.join(' ')).join('\n')));
 }
@@ -238,7 +240,7 @@ async function readPage(pdf, n, log = () => {}) {
       const lineX1 = Math.max(...line.map(o => o.x1)), lineY1 = Math.max(...line.map(o => o.y1));
       if (i.x1 < lineX1 - 1 || i.x0 < lineX1 - 0.6 * (i.x1 - i.x0) - 3) continue;   // at the right-hand start of the line
       if (i.y1 < lineY1 - 1) continue;                                              // raised
-      const r = await readArabic(crop(R, i.x0 - 1.5, i.y0 - 1.5, i.x1 + 1.5, i.y1 + 1.5), true);
+      const r = await readArabic(crop(R, i.x0 - 1.5, i.y0 - 1.5, i.x1 + 1.5, i.y1 + 1.5), true, true);
       const t = digits(r.text || '').match(/^\s*(\d{1,3})\s*$/);
       if (t) found.push({ n: +t[1], y: i.y0, x0: i.x0, x1: i.x1, size: h, img: true });
     }

@@ -111,7 +111,7 @@
           <progress id="prog" class="hidden" max="1" value="0"></progress>
           <label class="btn" title="Continue with a project saved earlier">Open saved project<input type="file" id="proj" accept=".json,application/json"></label>
         </div>
-        <p class="status" id="readstatus" aria-live="polite">Reading takes about two seconds a page. The Syriac reader (16 MB) and the Arabic reader (8 MB) are downloaded the first time.</p>
+        <p class="status" id="readstatus" aria-live="polite">Reading takes about two seconds a page. The Syriac reader (16 MB) and the Arabic reader (24 MB) are downloaded the first time.</p>
       </div>
     </section>
 
@@ -186,16 +186,16 @@
   </div>
 
   <footer>
-    <p>Syriac is read with the Serto reader of this site, Arabic with PaddleOCR's Arabic reader, fine-tuned for printed liturgy books. Both make mistakes: check the hymns and especially numbers and Bible references before printing.</p>
+    <p>Syriac is read with the Serto reader of this site, Arabic with the Waraqa reader, fine-tuned for printed liturgy books. Both make mistakes: check the hymns and especially numbers and Bible references before printing.</p>
   </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <script src="transliterate.js?v=3"></script>
 <script src="read.js?v=2"></script>
-<script src="arabic-ocr.js?v=3"></script>
+<script src="arabic-ocr.js?v=7"></script>
 <script src="booklet-pdf.js?v=3"></script>
-<script src="booklet.js?v=17"></script>
+<script src="booklet.js?v=19"></script>
 <script type="module">
 import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
