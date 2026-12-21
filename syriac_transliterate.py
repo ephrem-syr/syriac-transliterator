@@ -271,6 +271,12 @@ def prepare_words(tokens):
 
 # ── TRANSLITERATION ───────────────────────────────────────────────────────────
 def transliterate_tokens(tokens):
+    return ''.join(f'[arabic: {t}]' if k == 'arabic' else t for k, t, _ in transliterate_pieces(tokens))
+
+def transliterate_pieces(tokens):
+    """The reading as pieces (kind, text, base): kind is 'letter' (the Latin of one
+    Syriac letter, base is that letter), 'other' or 'arabic'. syriac_arabic.py
+    writes the same pieces in Arabic letters."""
     prepare_words(tokens)
     n = len(tokens)
 
@@ -426,11 +432,11 @@ def transliterate_tokens(tokens):
     cap_next = True   # next sounded letter starts the text or a sentence
     for idx, tok in enumerate(tokens):
         if tok[0] == 'arabic':
-            result.append(f'[arabic: {tok[1]}]')
+            result.append(('arabic', tok[1], None))
             word_out = ''; cap_next = False
         elif tok[0] == 'other':
             ch = tok[1]
-            result.append(ch)
+            result.append(('other', ch, None))
             if is_word_boundary(ch): word_out = ''
             if ch in CAP_PUNCT: cap_next = True
             elif ch not in (' ', '\n', '\t', '\r'): cap_next = False
@@ -440,11 +446,11 @@ def transliterate_tokens(tokens):
             # A word-initial Ain counts as the first letter: its ' takes the capital
             if cap_next: out = out[0].upper() + out[1:]
             # h + h, b + b: a dash keeps the two letters apart (šeloth-hun, wab-bo'utheḵ)
-            if word_out and (result[-1][-1:] + out[0]).lower() in ('hh', 'bb'): out = '-' + out
-            result.append(out)
+            if word_out and (result[-1][1][-1:] + out[0]).lower() in ('hh', 'bb'): out = '-' + out
+            result.append(('letter', out, tok[1]))
             word_out += out; cap_next = False
 
-    return ''.join(result)
+    return result
 
 # ── POST-PROCESSING ───────────────────────────────────────────────────────────
 def post_process(text):
